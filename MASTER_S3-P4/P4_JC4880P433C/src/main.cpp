@@ -9,6 +9,8 @@
 #include "display/Display.h"
 #include "display/UIBoot.h"
 #include "display/UIKaoss.h"
+#include "display/UIHilo.h"
+#include "ui/UiController.h"
 #include "kaoss/KaossPad.h"
 #include "neotrellis/NeoTrellis.h"
 #include "display/UIBank.h"
@@ -56,7 +58,7 @@ volatile uint8_t g_displayBrightness  = 80;      // 10-100%, ajustable con L2/L6
 
 // ── Reposo (2026-10-11 19:22) ─────────────────────────────────────────
 volatile bool     g_trellis_sleepToggle = false;  // L0
-volatile bool     g_sleeping            = false;
+volatile bool     g_sleeping            = false;   // ESPEJO de solo lectura: lo escribe SOLO ui/UiController.cpp (2026-11-14 11:28)
 volatile uint32_t g_lastActivityMs      = 0;
 volatile bool     g_touchWake           = false;
 
@@ -67,8 +69,11 @@ volatile ExSynth g_currentSynth = ExSynth::JV2080;
 // Canal fijo = 1 para todos los synths (2026-07-12) — Logic enruta por
 // track, no el firmware. Ver UIBank.cpp:activate_sound_mode().
 volatile uint8_t g_midiChannel = 1;
+// ESPEJOS de solo lectura de g_bankOpen / g_lightsOpen / g_hiloOpen: los escribe SOLO ui/UiController.cpp
+// (2026-11-14 11:28). Nadie más: para cambiar de pantalla se pide un evento con uiCtlRequest().
 volatile bool    g_bankOpen    = false;
 volatile bool    g_lightsOpen   = false;   // pantalla LIGHTS (2026-10-12 13:22)
+volatile bool    g_hiloOpen     = false;   // pantalla HILO (2026-11-14 11:15)
 volatile uint8_t g_bankTab     = 0;
 
 TaskHandle_t taskCore0Handle = NULL;
@@ -115,7 +120,7 @@ void taskCore1(void* pv) {
             if (g_trellis_sleepToggle || autoSleep) {
                 bool byAuto = autoSleep && !g_trellis_sleepToggle;   // reposo por inactividad, no por botón
                 g_trellis_sleepToggle = false;
-                g_sleeping = !g_sleeping;
+                uiCtlRequest(UiEvent::SLEEP_TOGGLE);   // el controlador cambia el estado y publica g_sleeping (2026-11-14 11:28)
 #if WLED_SLEEP_LIGHTS
                 // (2026-10-12 16:52) El reposo apaga las luces y al despertar las repone. Por defecto el reposo
                 // AUTOMÁTICO no las toca (WLED_SLEEP_LIGHTS_AUTO=0). Despertar siempre repone.
@@ -195,6 +200,7 @@ void taskCore1(void* pv) {
         } else if (!uiReady) {
             uiBootDestroy();
             uiKaossCreate(displayGetRoot());
+            uiHiloCreate(displayGetRoot());          // superposición sobre Kaos, por DEBAJO del Banco (2026-11-14 11:15)
             uiBankCreate(displayGetRoot());          // oculto por defecto
             uiKaosEditCreate(displayGetRoot());      // oculto por defecto (2026-07-14)
             uiLightsCreate(displayGetRoot());        // oculto por defecto, antes de los popups (2026-10-12 13:22)
@@ -203,6 +209,7 @@ void taskCore1(void* pv) {
             uiBrightnessPopupCreate(displayGetRoot()); // topmost, oculto por defecto (2026-07-14)
             uiPresetPopupCreate(displayGetRoot());     // topmost, oculto por defecto (2026-10-11 19:32)
             uiKaossStartScroll();
+            uiCtlInit();                             // controlador central: HILO = modo por defecto al arrancar (2026-11-14 11:28)
             uiReady = true;
         }
 

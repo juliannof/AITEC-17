@@ -5,6 +5,6 @@
 #include "lvgl.h"
 
 void uiLightsCreate(lv_obj_t* parent);   // oculta por defecto; crear ANTES de los popups (z-order)
-void uiLightsShow();                     // pone g_lightsOpen = true
-void uiLightsHide();                     // pone g_lightsOpen = false
+void uiLightsShow();                     // VISTA: solo la llama ui/UiController (que publica g_lightsOpen)
+void uiLightsHide();                     // VISTA: solo la llama ui/UiController
 bool uiLightsIsOpen();

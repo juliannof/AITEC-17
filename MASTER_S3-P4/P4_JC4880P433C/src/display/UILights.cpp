@@ -278,8 +278,7 @@ void uiLightsCreate(lv_obj_t* parent) {
 void uiLightsShow() {
     if (!s_cont) return;
     lv_obj_clear_flag(s_cont, LV_OBJ_FLAG_HIDDEN);
-    s_open = true;
-    g_lightsOpen = true;
+    s_open = true;   // (2026-11-14 11:28) g_lightsOpen lo publica ui/UiController.cpp, no esta vista
     wledWifiRequest();              // abrir Lights = demanda inmediata
     sync_from_state();
     if (s_tmr) lv_timer_resume(s_tmr);
@@ -292,7 +291,6 @@ void uiLightsHide() {
     if (s_tmr) lv_timer_pause(s_tmr);
     lv_obj_add_flag(s_cont, LV_OBJ_FLAG_HIDDEN);
     s_open = false;
-    g_lightsOpen = false;
 }
 
 bool uiLightsIsOpen() { return s_open; }

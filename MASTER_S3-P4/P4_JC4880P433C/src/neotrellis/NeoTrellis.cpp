@@ -30,6 +30,7 @@
 #include "../config.h"
 #include "../kaoss/KaossPad.h"
 #include "../midi/MIDIClock.h"
+#include "../ui/UiController.h"
 
 static Adafruit_NeoTrellis s_left;   // 0x2F — col 0-3
 static Adafruit_NeoTrellis s_right;  // 0x2E — col 4-7
@@ -152,7 +153,30 @@ static int8_t presetIndexRight(uint8_t k) {
 
 // Color del LED de L1 según el modo de interfaz (2026-10-12 13:22)
 static uint32_t modeColor() {
-    return (bool)g_lightsOpen ? COL_UIMODE_LIGHTS : COL_UIMODE_EXPRESSIF;
+    if ((bool)g_lightsOpen) return COL_UIMODE_LIGHTS;
+    if ((bool)g_hiloOpen)   return COL_UIMODE_HILO;   // modo Hilo (2026-11-14 11:15)
+    return COL_UIMODE_EXPRESSIF;                       // modo Kaos
+}
+
+// ── Política LED ↔ función (2026-11-14 11:28) ──────────────────────────────────────────
+// REGLA (usuario): una pantalla que no da función a una tecla del NeoTrellis la tiene APAGADA.
+// Es réplica EXACTA de lo que hacen cb_left/cb_right en cada modo (sin Bank, despierto):
+//   · L0 (reposo) funciona SIEMPRE.
+//   · LIGHTS: solo L1 (modo), L2/L6 (brillo). Panel derecho entero, sin función.
+//   · HILO: L1,L2,L4,L5,L6 y selección de synth. L3/L7/L11/L15 (preset) y panel derecho: inertes
+//     hasta la Fase 4 (memorias Hilo).
+//   · KAOS: todas.
+// Si se cambia el comportamiento de una tecla en cb_left/cb_right hay que cambiar esto también
+// (Fase B del UiController: ambos saldrán de UNA sola tabla). Con Banco abierto pinta paintBank().
+static bool keyHasFunction(bool leftPanel, uint8_t k) {
+    UiMode m = uiCtlState().mode;          // snapshot atómico, seguro desde Core0
+    if (leftPanel) {
+        if (k == 0) return true;
+        if (m == UiMode::LIGHTS) return k == 1 || k == 2 || k == 6;
+        if ((k % 4) == 3)        return m == UiMode::KAOS;   // L3,L7,L11,L15: preset Kaos
+        return true;
+    }
+    return m == UiMode::KAOS;              // panel derecho = presets Kaos
 }
 
 // ── LED refresh ────────────────────────────────────────────────────────
@@ -171,14 +195,18 @@ static void refreshLeft() {
         s_left.pixels.setPixelColor(k, (presetIndexLeft(k) == (int8_t)preset) ? bright(sc) : dim(sc));
     }
     refreshSynthSelectKeys();             // sobreescribe L8,9,10,12,13,14
+    for (int k = 0; k < NEO_TRELLIS_NUM_KEYS; k++)   // tecla sin función en esta pantalla → apagada (2026-11-14 11:28)
+        if (!keyHasFunction(true, (uint8_t)k)) s_left.pixels.setPixelColor(k, 0u);
     s_left.pixels.show();
 }
 
 static void refreshRight() {
     uint8_t  preset = kaoss.getPreset();
     uint32_t sc     = synthColor();   // color por synth (2026-07-14) — antes modeColor()
-    for (int k = 0; k < NEO_TRELLIS_NUM_KEYS; k++)
+    for (int k = 0; k < NEO_TRELLIS_NUM_KEYS; k++) {
+        if (!keyHasFunction(false, (uint8_t)k)) { s_right.pixels.setPixelColor(k, 0u); continue; }   // sin función → apagada (2026-11-14 11:28)
         s_right.pixels.setPixelColor(k, (presetIndexRight(k) == (int8_t)preset) ? bright(sc) : dim(sc));
+    }
     s_right.pixels.show();
 }
 
@@ -250,7 +278,9 @@ static TrellisCallback cb_left(keyEvent evt) {
         s_left.pixels.show();
         if (pressed) g_trellis_brightDown = true;
     } else if ((k % 4) == 3) {                        // L3,L7,L11,L15 — preset directo (2026-07-14)
-        if (pressed) g_trellis_setPreset = presetIndexLeft(k);
+        // En Hilo las teclas de preset quedan inertes hasta la Fase 4 (memorias Hilo, 2026-11-14 11:15):
+        // si no, cambiarían el preset KAOS y mostrarían su popup en una pantalla que no lo usa.
+        if (pressed && !(bool)g_hiloOpen) g_trellis_setPreset = presetIndexLeft(k);
     } else if (g_currentMode == ExMode::KAOSS_XY) {   // L8,9,10,12,13,14 — selección directa synth
         int8_t syn = synthForKey(k);
         if (syn >= 0 && pressed) {
@@ -281,7 +311,7 @@ static TrellisCallback cb_right(keyEvent evt) {
         return 0;
     }
 
-    if (pressed) {                                   // R0-R15 — preset directo (2026-07-14)
+    if (pressed && !(bool)g_hiloOpen) {              // R0-R15 — preset directo (2026-07-14); inerte en Hilo hasta la Fase 4 (2026-11-14 11:15)
         g_trellis_setPreset = presetIndexRight(k);
     }
     return 0;
@@ -545,6 +575,15 @@ void neotrellisUpdate() {
         }
     }
 
+    // Cambio de modo de interfaz (2026-11-14 11:28): repinta para aplicar "sin función → apagada".
+    // Con Banco abierto no se toca (lo pinta paintBank); al cerrarlo, neotrellisRestoreKaoss() repinta.
+    static UiMode s_lastUiMode = (UiMode)255;
+    UiMode curUiMode = uiCtlState().mode;
+    if (curUiMode != s_lastUiMode) {
+        s_lastUiMode = curUiMode;
+        if (!(bool)g_bankOpen) repaintAll();
+    }
+
     // Brillo de pantalla (L2/L6) → también escala los NeoTrellis (2026-10-11 19:28)
     static uint8_t s_lastBr = 0;
     uint8_t curBr = g_displayBrightness;
@@ -560,7 +599,8 @@ void neotrellisUpdate() {
     }
     if (curHold != s_lastHold) {
         s_lastHold = curHold;
-        s_left.pixels.setPixelColor(5, curHold ? bright(COL_FUNC_HOLD) : dim(COL_FUNC_HOLD));
+        if (keyHasFunction(true, 5))   // en Lights L5 no tiene función: queda apagada (2026-11-14 11:28)
+            s_left.pixels.setPixelColor(5, curHold ? bright(COL_FUNC_HOLD) : dim(COL_FUNC_HOLD));
         s_left.pixels.show();
     }
     if (curSynth != s_lastSynth) {

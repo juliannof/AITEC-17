@@ -19,6 +19,8 @@
 #include "UIMode.h"
 #include "UIBank.h"
 #include "UIKaosEdit.h"
+#include "UIHilo.h"
+#include "../ui/UiController.h"
 #include "../config.h"
 #include "../midi/MIDIOut.h"
 #include "../midi/MIDIClock.h"
@@ -383,8 +385,7 @@ static void btn_event_cb(lv_event_t* e) {
     } else if (code == LV_EVENT_LONG_PRESSED) {
         if (idx == 1) {
             s_btn1_long_press = true;
-            if (uiBankIsOpen()) uiBankHide();
-            else                uiBankShow();
+            uiCtlRequest(UiEvent::BANK_TOGGLE);   // el controlador decide (2026-11-14 11:28); en Lights no abre
         }
     } else if (code == LV_EVENT_RELEASED) {
         if (idx == 0) {
@@ -558,6 +559,7 @@ void uiKaossUpdatePreset() {
 void uiKaossUpdateSynth() {
     kaoss.syncToSynth();   // recarga el slot activo con los datos del nuevo synth (2026-07-14)
     uiKaossUpdatePreset();
+    uiHiloUpdateInfo();    // hook modo Hilo (2026-11-14 11:15): punto común de TODOS los cambios de synth
     if (!s_btn[1] || !s_lbl_synth) return;
     uint32_t col = synthColor();
     lv_label_set_text(s_lbl_synth, synthName());
@@ -577,6 +579,7 @@ void uiKaossUpdateSynth() {
 }
 
 void uiKaossUpdateHold() {
+    uiHiloUpdateHold();    // hook modo Hilo (2026-11-14 11:15): HOLD compartido, g_holdMode es la única fuente
     if (!s_btn[0] || !s_lbl_hold) return;
     lv_obj_set_style_bg_color(s_btn[0],
         lv_color_hex(g_holdMode ? (uint32_t)COL_BTN_HOLD : (uint32_t)COL_BTN_BG), 0);

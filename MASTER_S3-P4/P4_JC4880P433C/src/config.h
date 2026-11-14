@@ -91,12 +91,28 @@ enum class ExMode : uint8_t {
 };
 
 // ── Modos de interfaz (2026-10-12 13:22) ────────────────────────────────────────
-// Dos modos: EXPRESSIF (Kaos + Banco, la interfaz de siempre) y LIGHTS.
-// Botón de función (antes PANIC): L1 NeoTrellis y botón "MODO" táctil.
-// El Banco es una superposición DENTRO de ExPressif (L4 largo), no un modo.
-enum class UiMode : uint8_t { EXPRESSIF = 0, LIGHTS = 1 };
-#define COL_UIMODE_EXPRESSIF 0x00AAFF   // azul    — LED de L1 en modo ExPressif
+// (2026-11-14 11:15) Tres modos: HILO (principal, arranque), KAOS (Kaos XY, la pantalla base de
+// siempre) y LIGHTS. Ciclo del botón MODO (L1 NeoTrellis y botón táctil): Hilo → Kaos → Lights → Hilo.
+// Hilo y Lights son superposiciones sobre la pantalla base Kaos; KAOS = ninguna abierta.
+// El Banco es una superposición de Hilo y Kaos (L4 largo / casilla Info), no un modo; no en Lights.
+// Brief: aitec_hilo_brief_2026-11-12.md. Antes (2 modos): EXPRESSIF=0, LIGHTS=1.
+enum class UiMode : uint8_t { HILO = 0, KAOS = 1, LIGHTS = 2 };
+#define COL_UIMODE_HILO      0xFF44AA   // rosa    — LED de L1 en modo Hilo (a ajustar en hardware)
+#define COL_UIMODE_EXPRESSIF 0x00AAFF   // azul    — LED de L1 en modo Kaos (nombre histórico)
 #define COL_UIMODE_LIGHTS    0xFFDD00   // amarillo — LED de L1 en modo Lights
+
+// ── Pantalla Hilo (2026-11-14 11:15) — coordenadas FÍSICAS landscape 800×480 ──
+// Franja superior HOLD | PRESET | Info | MODO y debajo el hilo (800×400). Ver display/UIHilo.cpp.
+#define HILO_STRIP_H    70    // alto de la franja superior (la mano entra por abajo)
+#define HILO_STRIP_GAP  10    // margen muerto entre franja e hilo, y entre botones
+#define HILO_BTN_W      150   // ancho de HOLD / PRESET / MODO
+#define HILO_MARKER_D   28    // diámetro del marcador de contacto (Fase 1: validación táctil)
+
+// ── Diagnóstico temporal del touch (2026-11-14 11:15) — Fase 0 modo Hilo ──
+// 1 = Display.cpp loguea cada segundo (solo con dedo apoyado) las lecturas/s del read_cb de LVGL
+// y cuántas traen coordenadas nuevas. Sirve para decidir si hace falta leer la GT911 fuera de LVGL.
+// Poner a 0 (o borrar el bloque [TOUCH-DIAG]) una vez medido.
+#define TOUCH_DIAG      1
 
 // ── Colores NeoTrellis (RGB 24-bit) ───────────────────────────────────
 #define COL_MODE_KAOSS    0xFF1100
@@ -160,7 +176,9 @@ extern volatile bool     g_touchWake;            // touch pidió despertar (Core
 
 // ── Bank / Canal MIDI ─────────────────────────────────────────────────────
 extern volatile uint8_t g_midiChannel;   // canal MIDI activo — fijo en 1 (2026-07-12): Logic enruta por track, no el firmware
+// ESPEJOS DE SOLO LECTURA (2026-11-14 11:28): los escribe únicamente ui/UiController.cpp. Fuente de verdad = UiState.
 extern volatile bool    g_lightsOpen;    // pantalla LIGHTS visible (2026-10-12 13:22)
+extern volatile bool    g_hiloOpen;      // pantalla HILO visible (2026-11-14 11:15)
 extern volatile bool    g_bankOpen;      // UIBank visible
 extern volatile uint8_t g_bankTab;       // pestaña activa (0=FAV 1=SON 2=PERFORM) (2026-07-04: antes 2=CH)
 

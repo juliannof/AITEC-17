@@ -172,6 +172,29 @@ void initDisplay() {
         esp_lcd_touch_read_data(tp);
         bool touching = esp_lcd_touch_get_coordinates(tp, &x, &y, &strength, &count, 1) && count > 0;
 
+#if TOUCH_DIAG
+        // [TOUCH-DIAG] (2026-11-14 11:15) Fase 0 modo Hilo — TEMPORAL. Cada segundo, solo con dedo apoyado:
+        // llamadas/s = veces que LVGL llama a este read_cb; nuevas/s = cuántas traen coordenadas distintas.
+        // Si ambas coinciden el límite es LVGL; si "nuevas" es mucho menor, es la GT911. Ver config.h TOUCH_DIAG.
+        {
+            static uint32_t d_calls = 0, d_new = 0, d_t0 = 0;
+            static uint16_t d_lx = 0xFFFF, d_ly = 0xFFFF;
+            if (touching) {
+                uint32_t now = millis();
+                if (d_t0 == 0) d_t0 = now;
+                d_calls++;
+                if (x != d_lx || y != d_ly) { d_new++; d_lx = x; d_ly = y; }
+                if (now - d_t0 >= 1000) {
+                    log_i("[TOUCH-DIAG] llamadas/s=%u nuevas/s=%u (ventana %u ms)",
+                          (unsigned)d_calls, (unsigned)d_new, (unsigned)(now - d_t0));
+                    d_calls = 0; d_new = 0; d_t0 = now;
+                }
+            } else {
+                d_calls = 0; d_new = 0; d_t0 = 0; d_lx = 0xFFFF; d_ly = 0xFFFF;
+            }
+        }
+#endif
+
         // Reposo (2026-10-11 19:22): el toque que despierta se traga hasta
         // soltar el dedo, para que no llegue a LVGL como acción.
         static bool s_swallow = false;

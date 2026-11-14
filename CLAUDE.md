@@ -212,6 +212,8 @@ Esta regla es VINCULANTE — SIEMPRE generar informe antes de código.
 - Razón: config.h es el punto central de referencia — permite auditoría, debugging, y cambios sin búsquedas de código
 - Excepción: funciones helper privadas file-scope en .cpp (sufijos `_hw`, `_calib`) pueden tener variables locales transitorias
 - Si una variable afecta comportamiento o calibración → va en config.h
+- **Excepción aceptada (2026-11-14 11:28) — P4 ExPressif `ui/UiController`:** el estado de interfaz (modo, overlay, energía) queda ENCAPSULADO en `ui/UiController.cpp`; fuera solo se publica el snapshot `uiCtlState()`. `g_hiloOpen`, `g_lightsOpen`, `g_bankOpen` y `g_sleeping` siguen en `main.cpp`/`config.h` pero son **espejos de solo lectura**: los escribe únicamente el controlador. Nadie más llama a `uiBankShow/Hide`, `uiLightsShow/Hide` ni `uiHiloShow/Hide`: se pide un evento con `uiCtlRequest()` (solo Core1).
+- **Regla LED ↔ función (2026-11-14 11:28) — NeoTrellis P4:** una pantalla que no da función a una tecla la deja con el LED APAGADO. Política en `NeoTrellis.cpp::keyHasFunction()` (réplica de `cb_left`/`cb_right`; en la Fase B del controlador saldrá de una única tabla).
 
 **Sincronización Código ↔ CLAUDE.md:**
 - Cuando cambies arquitectura de `loop()`, orden de `init()`, pines GPIO, o tiempos críticos → **actualiza CLAUDE.md con los diagramas/tablas correspondientes**

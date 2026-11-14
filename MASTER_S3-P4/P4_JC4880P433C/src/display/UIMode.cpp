@@ -1,25 +1,12 @@
-// display/UIMode.cpp — Modos de interfaz ExPressif / Lights (2026-10-12 13:22)
-// Solo Core1 (LVGL). El modo se deriva del estado real de la pantalla Lights,
+// display/UIMode.cpp — Modos de interfaz Hilo / Kaos / Lights (2026-10-12 13:22 → 2026-11-14 11:15)
+// Solo Core1 (LVGL). El modo se deriva del estado real de las pantallas Lights e Hilo,
 // sin variable propia que pueda quedar desincronizada.
+// (2026-11-14 11:28) FASE A del UiController: este fichero ya NO decide nada, solo reenvía al
+// controlador central (ui/UiController.*) para no tocar a los llamadores existentes. La lógica de
+// transición (Hilo → Kaos → Lights → Hilo, Banco en Hilo y Kaos pero no en Lights) vive allí.
 #include "UIMode.h"
-#include "UIBank.h"
-#include "UILights.h"
+#include "../ui/UiController.h"
 
-UiMode uiModeCurrent() {
-    return uiLightsIsOpen() ? UiMode::LIGHTS : UiMode::EXPRESSIF;
-}
-
-void uiModeNext() {
-    if (uiModeCurrent() == UiMode::EXPRESSIF) {      // → LIGHTS
-        if (uiBankIsOpen()) uiBankHide();            // el Banco pertenece a ExPressif
-        uiLightsShow();
-    } else {                                         // → EXPRESSIF
-        uiLightsHide();
-    }
-}
-
-void uiModeBankToggle() {
-    if (uiModeCurrent() != UiMode::EXPRESSIF) return;   // en Lights no hay Banco
-    if (uiBankIsOpen()) uiBankHide();
-    else                uiBankShow();
-}
+UiMode uiModeCurrent()   { return uiCtlState().mode; }
+void   uiModeNext()      { uiCtlRequest(UiEvent::MODE_NEXT); }
+void   uiModeBankToggle() { uiCtlRequest(UiEvent::BANK_TOGGLE); }

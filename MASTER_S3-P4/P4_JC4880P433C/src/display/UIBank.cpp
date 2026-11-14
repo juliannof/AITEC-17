@@ -30,6 +30,7 @@
 #include "../midi/TG55Patches.h"
 #include "../nvs/FavStore.h"
 #include "../neotrellis/NeoTrellis.h"
+#include "../ui/UiController.h"
 #include "lvgl.h"
 #include <stdio.h>
 #include <string.h>
@@ -771,7 +772,7 @@ static void tabview_changed_cb(lv_event_t* e) {
 // ── Callback cerrar ──────────────────────────────────────────────────────
 static void close_cb(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-    uiBankHide();
+    uiCtlRequest(UiEvent::BANK_CLOSE);   // el controlador decide y cierra (2026-11-14 11:28)
 }
 
 // ── API pública ───────────────────────────────────────────────────────────
@@ -895,9 +896,10 @@ void uiBankCreate(lv_obj_t* parent) {
     rot_label(lbl_x);
 }
 
+// (2026-11-14 11:28) uiBankShow/uiBankHide son VISTA pasiva: solo las llama ui/UiController.cpp, que
+// además publica g_bankOpen ANTES de llamarlas. Ya no escriben el flag.
 void uiBankShow() {
     if (!s_cont) return;
-    g_bankOpen = true;
     ensure_tab_built(0);
     fav_render_page(s_fav_curPage);
     lv_obj_clear_flag(s_cont, LV_OBJ_FLAG_HIDDEN);
@@ -918,7 +920,6 @@ void uiBankHide() {
     bankLastSelFlushIfDirty();   // último PC por banco (2026-07-13) — flush al cerrar además del periódico
     lv_obj_add_flag(s_cont, LV_OBJ_FLAG_HIDDEN);
     s_open = false;
-    g_bankOpen = false;
     neotrellisRestoreKaoss();
 }
 
@@ -1040,5 +1041,4 @@ void uiBankDestroy() {
     s_lastSentPerf = false;
     s_lastSentSynth = ExSynth::JV2080;
     s_open = false;
-    g_bankOpen = false;
 }

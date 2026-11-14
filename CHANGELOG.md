@@ -7,6 +7,26 @@ Formato: [Keep a Changelog](https://keepachangelog.com/)
 
 ## [Unreleased]
 
+### Sesión 2026-11-14 11:28 — ExPressif: UiController central, FASE A + regla "tecla sin función → LED apagado" (SIN COMPILAR NI VALIDAR)
+
+**MCU afectada:** solo P4 ExPressif. Riesgo MEDIO-ALTO (enrutado de pantallas y LEDs). Motivo: el estado de "dónde estoy" estaba repartido en 4 globales escritas por cada pantalla (18 lecturas solo en `NeoTrellis.cpp`), 12 flags `g_trellis_*` y ~20 llamadas cruzadas entre módulos.
+- **Nuevo `ui/UiController.{h,cpp}`:** `UiState {modo, overlay, energía}`, eventos `MODE_NEXT / BANK_TOGGLE / BANK_CLOSE / SLEEP_TOGGLE`, `uiCtlInit()`, `uiCtlRequest()` (solo Core1), `uiCtlState()` (snapshot atómico 32 bit, cualquier core). Registra cada transición: `[UI] <evento>: modo=… overlay=… power=…`.
+- Los flags `g_hiloOpen/g_lightsOpen/g_bankOpen/g_sleeping` pasan a ser **espejos de solo lectura** escritos solo por el controlador (se publican ANTES de mostrar/ocultar las vistas, como antes hacía cada pantalla). Las vistas (`UIHilo/UILights/UIBank`) ya no escriben flags ni las llama nadie salvo el controlador. `UIMode.cpp` es un envoltorio. TAP largo (`UIKaoss`), la X del Banco (`UIBank`) y el reposo (`main.cpp`) van por eventos. `uiBankDestroy()` no la llama nadie.
+- **Regla del usuario:** una pantalla que no da función a una tecla del NeoTrellis la deja **apagada**. `NeoTrellis.cpp::keyHasFunction()` (réplica de `cb_left/cb_right`): Lights solo L0, L1, L2, L6; Hilo todo menos L3/L7/L11/L15 y el panel derecho (inertes hasta la Fase 4); Kaos todas. Repinta al cambiar de modo leyendo el snapshot.
+- Excepción de directiva (estado encapsulado en el módulo) aceptada y anotada en `CLAUDE.md`.
+- **Fases siguientes:** B = teclas NeoTrellis como eventos + tabla única de política (sale `keyHasFunction` duplicada y los 12 flags); C = LEDs desde el snapshot; D = quitar los hooks de synth/HOLD.
+- **A validar en banco:** `[UI]` en el log al pulsar MODO/L1, TAP largo, X del Banco y reposo; arranca en Hilo; en Lights solo lucen L0/L1/L2/L6; en Hilo se apagan L3/L7/L11/L15 y el panel derecho; en Kaos todo como antes; al cerrar el Banco los LEDs vuelven con la regla aplicada.
+
+### Sesión 2026-11-14 11:15 — ExPressif: modo HILO, fases 0 y 1 (SIN COMPILAR NI VALIDAR)
+
+Brief `aitec_hilo_brief_2026-11-12.md`. **MCU afectada:** solo P4 ExPressif. Riesgo MEDIO (ciclo de modos y arranque; sin MIDI nuevo). Por fases, validando en hardware entre una y otra.
+- **Desajustes del brief detectados:** hoy había 2 modos derivados de si Lights estaba abierta; TAP no es inútil (es el selector de synth + Banco); `LV_DEF_REFR_PERIOD=33` del brief sale de `src/touch/lv_conf.h`, y la config activa parece la de la raíz (`lv_conf.h`: 16 ms) → de ahí la Fase 0.
+- **Fase 0 (diagnóstico temporal):** `Display.cpp` loguea `[TOUCH-DIAG] llamadas/s=N nuevas/s=M` cada segundo con el dedo apoyado (`TOUCH_DIAG` en `config.h`; quitar cuando se haya medido). Si ambas cifras coinciden el límite es LVGL; si "nuevas" es mucho menor, es la GT911 → decide la Fase 3.
+- **Fase 1 (estructura, sin MIDI):** `UiMode` = HILO/KAOS/LIGHTS (`config.h`), ciclo Hilo → Kaos → Lights → Hilo, **arranque en Hilo**. Nuevo `display/UIHilo.{h,cpp}`: superposición sobre Kaos creada ANTES de UIBank (el Banco queda encima). Franja superior HOLD | PRESET (inactivo hasta Fase 4) | Info | MODO + área del hilo con `LV_OBJ_FLAG_PRESS_LOCK` y marcador de contacto (valida ejes y criterio 4 del brief).
+- **Info = TAP:** toque corto cicla synth, toque largo abre/cierra el Banco. El Banco queda disponible en Hilo y Kaos (no en Lights).
+- `UIMode.cpp` reescrito; hooks en `uiKaossUpdateSynth()` / `uiKaossUpdateHold()` (puntos comunes de todos los cambios de synth y de HOLD); `NeoTrellis.cpp`: LED de L1 por modo (`COL_UIMODE_HILO`, rosa, a ajustar) y teclas de preset **inertes en Hilo** hasta la Fase 4. Kaos sin cambios funcionales: su botón MODO cicla con la nueva lógica ("LIGHTS >").
+- **Pendiente validar en hardware:** arranca en Hilo; MODO/L1 cicla; HOLD y Info (corto/largo); marcador sigue el dedo (ejes) y no se cuela en la franja; Banco encima de Hilo; log `[TOUCH-DIAG]`.
+
 ### Sesión 2026-11-14 10:59 — ExPressif: versionado de firmware como el S2 (SIN COMPILAR NI VALIDAR)
 
 **MCU afectada:** solo P4 ExPressif + infraestructura de build. Riesgo BAJO (no cambia el comportamiento en ejecución).
