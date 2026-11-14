@@ -11,6 +11,10 @@
 #include "display/UIKaoss.h"
 #include "display/UIHilo.h"
 #include "ui/UiController.h"
+#include "hilo/HiloEngine.h"
+#include "hilo/HiloMemory.h"
+#include "nvs/HiloStore.h"
+#include "display/UIHiloEdit.h"
 #include "kaoss/KaossPad.h"
 #include "neotrellis/NeoTrellis.h"
 #include "display/UIBank.h"
@@ -164,10 +168,17 @@ void taskCore1(void* pv) {
             if (g_trellis_setPreset >= 0) {
                 uint8_t target = (uint8_t)g_trellis_setPreset;
                 g_trellis_setPreset = -1;
-                kaoss.setPreset(target);
-                uiKaossUpdatePreset();
-                // Popup de preset (2026-10-11 19:32): índice 0-19 → se muestra 1-20
-                uiPresetPopupShow((uint8_t)(target + 1), kaoss.nameX(), kaoss.nameY());
+                if ((bool)g_hiloOpen) {
+                    // En modo HILO las 20 teclas de preset seleccionan memorias HILO (2026-11-14 12:55)
+                    hiloMemSetPreset(target);
+                    uiHiloUpdateInfo();
+                    uiPresetPopupShow((uint8_t)(target + 1), hiloMemLine1(), hiloMemLine2());
+                } else {
+                    kaoss.setPreset(target);
+                    uiKaossUpdatePreset();
+                    // Popup de preset (2026-10-11 19:32): índice 0-19 → se muestra 1-20
+                    uiPresetPopupShow((uint8_t)(target + 1), kaoss.nameX(), kaoss.nameY());
+                }
             }
             if (g_trellis_nextSynth) {
                 g_trellis_nextSynth = false;
@@ -203,6 +214,7 @@ void taskCore1(void* pv) {
             uiHiloCreate(displayGetRoot());          // superposición sobre Kaos, por DEBAJO del Banco (2026-11-14 11:15)
             uiBankCreate(displayGetRoot());          // oculto por defecto
             uiKaosEditCreate(displayGetRoot());      // oculto por defecto (2026-07-14)
+            uiHiloEditCreate(displayGetRoot());      // editor de la memoria Hilo, oculto (2026-11-14 12:55)
             uiLightsCreate(displayGetRoot());        // oculto por defecto, antes de los popups (2026-10-12 13:22)
             uiPresetsCreate(displayGetRoot());       // lista de presets WLED, oculta (2026-10-12 16:05)
             uiWifiCfgCreate(displayGetRoot());       // SSID/clave por pantalla, oculta, encima de Lights (2026-10-12 13:50)
@@ -252,18 +264,32 @@ void setup() {
     kaoss.reload();   // carga el slot 0 del synth por defecto (2026-07-14) — si no,
                        // el botón PRESET arranca vacío hasta el primer toque NeoTrellis
 
+    if (!hiloInit()) log_e("HiloStore FALLO");   // memorias del modo Hilo (NVS "hilo", siembra M01 Trautonium y M02 CS-80) (2026-11-14 12:55)
+    else             log_i("HiloStore OK");
+
     initDisplay();
     displaySetBrightness(g_displayBrightness);
     log_i("Display OK — 800x480 landscape");
+    displayStartTouchTask();   // lectura táctil rápida de la GT911 en tarea propia — Hilo Fase 3 (2026-11-14 12:55)
 
     neotrellisInit();
 
     uiBootCreate(displayGetRoot());
 
+    // Identidad USB PROPIA del ExPressif (2026-11-14 12:40). El core, para el ESP32-P4, usa por defecto
+    // VID 0x303A / PID 0x0002 / serie "0" (el serie por MAC solo está para el S3): el Mackie master
+    // (P4_JC1060P470C) y este equipo se presentaban al Mac con la MISMA identidad, así que macOS/Logic
+    // reutilizaban la ficha del Mackie (nombre "iMakie-P4-Master" y su asignación como superficie Mackie,
+    // lo que hacía que Logic consumiera CC0/CC32/SysEx). PID propio + serie por MAC de este chip.
+    USB.PID(EXPRESSIF_USB_PID);
+    USB.serialNumber(EXPRESSIF_USB_SERIAL);
     USB.productName("ExPressif V1");
     USB.manufacturerName("AITEC");
     USB.begin();
     MIDI.begin();
+    midiOutInit();      // mutex del USB-MIDI: el modo Hilo añade un segundo escritor (2026-11-14 11:45)
+    hiloEngineInit();   // tarea del pitch bend del modo Hilo (~100 Hz, Core0)
+    hiloMemInit();      // memoria Hilo activa: carga su slot y el bend range del synth y los pasa al motor (2026-11-14 12:55)
     log_i("USB MIDI OK");
 
     xTaskCreatePinnedToCore(taskCore0, "Periph", 8192,  NULL, 2, &taskCore0Handle, 0);

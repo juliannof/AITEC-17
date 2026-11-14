@@ -69,6 +69,70 @@ static void init_mipi_dsi_power() {
 
 lv_display_t* getDisplay() { return s_disp; }
 
+// ── Tarea táctil rápida (Hilo Fase 3, 2026-11-14 12:55) ─────────────────────────────────────────
+// El vibrato son pocos mm a 5-7 Hz: leer la GT911 solo dentro del ciclo de LVGL (~60 Hz según la config
+// activa, sin medir) lo escalona. Esta tarea sondea cada HILO_TOUCH_PERIOD_MS y guarda la muestra; el
+// read_cb de LVGL consume esa muestra (misma lógica de reposo) y el motor del hilo (hilo/HiloEngine) la lee
+// directamente. El INT de la GT911 no está cableado (int_gpio NC): se sondea. El ritmo REAL de
+// coordenadas nuevas lo marca la propia GT911 — [TOUCH-FAST] lo mide.
+static esp_lcd_touch_handle_t s_tpHandle   = NULL;
+static portMUX_TYPE           s_tsMux      = portMUX_INITIALIZER_UNLOCKED;
+static TouchSample            s_ts         = {};
+static volatile bool          s_tsTaskOn   = false;
+
+bool touchFastGet(TouchSample* out) {
+    if (!s_tsTaskOn || !out) return false;
+    portENTER_CRITICAL(&s_tsMux);
+    *out = s_ts;
+    portEXIT_CRITICAL(&s_tsMux);
+    return true;
+}
+
+static void touchTask(void* pv) {
+    (void)pv;
+    TickType_t wake = xTaskGetTickCount();
+#if TOUCH_DIAG
+    uint32_t f_reads = 0, f_new = 0, f_t0 = 0;
+#endif
+    for (;;) {
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(HILO_TOUCH_PERIOD_MS));
+        if (!s_tpHandle) continue;
+        if (esp_lcd_touch_read_data(s_tpHandle) != ESP_OK) continue;
+        uint16_t x = 0, y = 0, strength = 0;
+        uint8_t count = 0;
+        bool touching = esp_lcd_touch_get_coordinates(s_tpHandle, &x, &y, &strength, &count, 1) && count > 0;
+        uint32_t now = millis();
+
+        bool changed;
+        portENTER_CRITICAL(&s_tsMux);
+        changed = (touching != s_ts.touching) || (touching && (x != s_ts.x || y != s_ts.y));
+        if (touching && !s_ts.touching) { s_ts.downX = x; s_ts.downY = y; s_ts.downMs = now; }
+        s_ts.touching = touching;
+        if (touching) { s_ts.x = x; s_ts.y = y; s_ts.strength = strength; }
+        if (changed) { s_ts.seq++; s_ts.ms = now; }
+        portEXIT_CRITICAL(&s_tsMux);
+
+#if TOUCH_DIAG
+        // [TOUCH-FAST]: lecturas/s del sondeo y coordenadas NUEVAS/s = el ritmo real de la GT911.
+        if (touching) {
+            if (f_t0 == 0) f_t0 = now;
+            f_reads++;
+            if (changed) f_new++;
+            if (now - f_t0 >= 1000) {
+                log_i("[TOUCH-FAST] sondeos/s=%u nuevas/s=%u (ventana %u ms)", (unsigned)f_reads, (unsigned)f_new, (unsigned)(now - f_t0));
+                f_reads = 0; f_new = 0; f_t0 = now;
+            }
+        } else { f_reads = 0; f_new = 0; f_t0 = 0; }
+#endif
+    }
+}
+
+void displayStartTouchTask() {
+    if (s_tsTaskOn) return;
+    s_tsTaskOn = true;   // antes de crear la tarea: desde aquí el read_cb de LVGL deja de leer el bus
+    xTaskCreatePinnedToCore(touchTask, "TouchFast", 4096, NULL, 4, NULL, 0);
+}
+
 void initDisplay() {
     backlight_init();
     init_mipi_dsi_power();
@@ -140,6 +204,7 @@ void initDisplay() {
     };
     static esp_lcd_touch_handle_t s_tp = NULL;
     esp_lcd_touch_new_i2c_gt911(tp_io, &tp_cfg, &s_tp);
+    s_tpHandle = s_tp;   // la tarea táctil rápida (displayStartTouchTask) usa este handle
 
     // LVGL init
     lv_init();
@@ -167,30 +232,44 @@ void initDisplay() {
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, [](lv_indev_t* drv, lv_indev_data_t* data) {
         esp_lcd_touch_handle_t tp = (esp_lcd_touch_handle_t)lv_indev_get_user_data(drv);
-        uint16_t x, y, strength;
-        uint8_t count = 0;
-        esp_lcd_touch_read_data(tp);
-        bool touching = esp_lcd_touch_get_coordinates(tp, &x, &y, &strength, &count, 1) && count > 0;
+        uint16_t x = 0, y = 0, strength = 0;
+        bool touching;
+        TouchSample ts;
+        if (touchFastGet(&ts)) {
+            // Tarea rápida en marcha (Hilo Fase 3): se consume la última muestra guardada, sin tocar el bus I2C.
+            touching = ts.touching; x = ts.x; y = ts.y; strength = ts.strength;
+        } else {
+            uint8_t count = 0;   // sin tarea (p. ej. modo OTA-only): lectura directa, como antes
+            esp_lcd_touch_read_data(tp);
+            touching = esp_lcd_touch_get_coordinates(tp, &x, &y, &strength, &count, 1) && count > 0;
+        }
 
 #if TOUCH_DIAG
         // [TOUCH-DIAG] (2026-11-14 11:15) Fase 0 modo Hilo — TEMPORAL. Cada segundo, solo con dedo apoyado:
         // llamadas/s = veces que LVGL llama a este read_cb; nuevas/s = cuántas traen coordenadas distintas.
         // Si ambas coinciden el límite es LVGL; si "nuevas" es mucho menor, es la GT911. Ver config.h TOUCH_DIAG.
         {
-            static uint32_t d_calls = 0, d_new = 0, d_t0 = 0;
-            static uint16_t d_lx = 0xFFFF, d_ly = 0xFFFF;
+            static uint32_t d_calls = 0, d_new = 0, d_t0 = 0, d_ssum = 0;
+            static uint16_t d_lx = 0xFFFF, d_ly = 0xFFFF, d_smin = 0xFFFF, d_smax = 0;
             if (touching) {
                 uint32_t now = millis();
                 if (d_t0 == 0) d_t0 = now;
                 d_calls++;
                 if (x != d_lx || y != d_ly) { d_new++; d_lx = x; d_ly = y; }
+                // `strength` de la GT911 (2026-11-14 12:50): ¿sirve como PRESIÓN? En capacitivos suele ser el
+                // tamaño del contacto, que crece al apretar. Se registra mín/media/máx por ventana (1 s) para
+                // comprobar en vivo si varía al apretar/aflojar sin mover el dedo. SIN VERIFICAR.
+                if (strength < d_smin) d_smin = strength;
+                if (strength > d_smax) d_smax = strength;
+                d_ssum += strength;
                 if (now - d_t0 >= 1000) {
-                    log_i("[TOUCH-DIAG] llamadas/s=%u nuevas/s=%u (ventana %u ms)",
-                          (unsigned)d_calls, (unsigned)d_new, (unsigned)(now - d_t0));
-                    d_calls = 0; d_new = 0; d_t0 = now;
+                    log_i("[TOUCH-DIAG] llamadas/s=%u nuevas/s=%u (ventana %u ms) | fuerza min/med/max=%u/%u/%u",
+                          (unsigned)d_calls, (unsigned)d_new, (unsigned)(now - d_t0),
+                          (unsigned)d_smin, (unsigned)(d_calls ? d_ssum / d_calls : 0), (unsigned)d_smax);
+                    d_calls = 0; d_new = 0; d_t0 = now; d_ssum = 0; d_smin = 0xFFFF; d_smax = 0;
                 }
             } else {
-                d_calls = 0; d_new = 0; d_t0 = 0; d_lx = 0xFFFF; d_ly = 0xFFFF;
+                d_calls = 0; d_new = 0; d_t0 = 0; d_ssum = 0; d_smin = 0xFFFF; d_smax = 0; d_lx = 0xFFFF; d_ly = 0xFFFF;
             }
         }
 #endif

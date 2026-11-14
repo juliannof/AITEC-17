@@ -212,7 +212,8 @@ Esta regla es VINCULANTE — SIEMPRE generar informe antes de código.
 - Razón: config.h es el punto central de referencia — permite auditoría, debugging, y cambios sin búsquedas de código
 - Excepción: funciones helper privadas file-scope en .cpp (sufijos `_hw`, `_calib`) pueden tener variables locales transitorias
 - Si una variable afecta comportamiento o calibración → va en config.h
-- **Excepción aceptada (2026-11-14 11:28) — P4 ExPressif `ui/UiController`:** el estado de interfaz (modo, overlay, energía) queda ENCAPSULADO en `ui/UiController.cpp`; fuera solo se publica el snapshot `uiCtlState()`. `g_hiloOpen`, `g_lightsOpen`, `g_bankOpen` y `g_sleeping` siguen en `main.cpp`/`config.h` pero son **espejos de solo lectura**: los escribe únicamente el controlador. Nadie más llama a `uiBankShow/Hide`, `uiLightsShow/Hide` ni `uiHiloShow/Hide`: se pide un evento con `uiCtlRequest()` (solo Core1).
+- **Excepción aceptada (2026-11-14 11:28) — P4 ExPressif `ui/UiController`:** el estado de interfaz (modo, overlay, energía) queda ENCAPSULADO en `ui/UiController.cpp`; fuera solo se publica el snapshot `uiCtlState()`. `g_hiloOpen`, `g_lightsOpen`, `g_bankOpen` y `g_sleeping` siguen en `main.cpp`/`config.h` pero son **espejos de solo lectura**: los escribe únicamente el controlador. Para abrir/cerrar pantallas se pide un evento con `uiCtlRequest()` (solo Core1) y NO se llama a `uiLightsShow/Hide` ni `uiHiloShow/Hide`. **Excepción (2026-11-14 12:10):** el Banco (`UIBank`) volvió a ser como antes de esta sesión: escribe `g_bankOpen` y se cierra con su botón X llamando a `uiBankHide()` directo; el controlador reconcilia su overlay con `uiBankIsOpen()`.
+- **Regla UI de botones (2026-11-14 11:36) — P4 ExPressif:** la UI de botones validada es la de **Kaos** y su esencia es la FORMA, no posiciones ni tamaños: **colores + franja de 4 px** (fondo oscuro, sin borde, radio 0, franja pegada al borde que mira al contenido: dim en reposo, acento ×3 al pulsar). Todas las pantallas (Kaos, Hilo, Lights) crean sus botones con `display/UiButtons` (`uiBtnCreate`); NO se escriben botones a mano con otro estilo. Los esquemas de color viven en `uiBtnColors*()`.
 - **Regla LED ↔ función (2026-11-14 11:28) — NeoTrellis P4:** una pantalla que no da función a una tecla la deja con el LED APAGADO. Política en `NeoTrellis.cpp::keyHasFunction()` (réplica de `cb_left`/`cb_right`; en la Fase B del controlador saldrá de una única tabla).
 
 **Sincronización Código ↔ CLAUDE.md:**
@@ -420,6 +421,7 @@ ESP32-S3  ←→  RS485 bus B  ←→  8× ESP32-S2 (PTxx Track)
 │   ├── TOUCH.md                      ← GT911 capacitivo I2C, calibración (2026-05-16)
 │   ├── NEOTRELLLIS.md                ← 2× seesaw 4×4 RGB, I2C (2026-05-16)
 │   ├── RS485_P4.md                   ← Bus A pines pendientes confirmar, 9 slaves (2026-06-11)
+│   ├── HILO.md                       ← Modo Hilo del ExPressif: modelo (pitch bend relativo, presión→2 CC, LFO opcional), arquitectura, pendientes (2026-11-14 12:55)
 │   ├── S3LINK.md                     ← Enlace serie S3↔P4 (Serial2): datos de canal + heartbeat (2026-08-16)
 │   ├── EXPRESSIF_WLED.md             ← Control WLED por WiFi desde ExPressif: plan en 2 fases, Fase 1 validada (2026-10-12 15:17)
 │   └── WIFI_EXPRESSIF.md             ← WiFi del ExPressif (P4+C6 esp-hosted): arquitectura, API, UI, trampas, diagnóstico (2026-10-12 15:17)

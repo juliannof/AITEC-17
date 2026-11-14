@@ -20,6 +20,7 @@
 #include "UIBank.h"
 #include "UIKaosEdit.h"
 #include "UIHilo.h"
+#include "UiButtons.h"
 #include "../ui/UiController.h"
 #include "../config.h"
 #include "../midi/MIDIOut.h"
@@ -118,10 +119,7 @@ static uint32_t synthColor() {
 // Oscurece 'col' a 'pct'% de brillo — usado para la franja del botón PRESET
 // en reposo (2026-07-14), mismo criterio que dim()/bright() del NeoTrellis.
 static uint32_t darken(uint32_t col, uint8_t pct) {
-    uint8_t r = (uint8_t)(((col >> 16) & 0xFF) * pct / 100);
-    uint8_t g = (uint8_t)(((col >>  8) & 0xFF) * pct / 100);
-    uint8_t b = (uint8_t)(( col        & 0xFF) * pct / 100);
-    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+    return uiBtnDarken(col, pct);   // movido a display/UiButtons (2026-11-14 11:36), mismo cálculo
 }
 
 // Color de la rejilla de dots y el scroll — por synth activo desde 2026-07-14
@@ -335,22 +333,10 @@ static void pad_event_cb(lv_event_t* e) {
 }
 
 // ── Strip iluminado al pulsar botón ───────────────────────────────────
-static uint8_t brighten(uint8_t c) {
-    uint16_t v = (uint16_t)c * 3;
-    return (v > 255) ? 255 : (uint8_t)v;
-}
-
+// (2026-11-14 11:36) brighten ×3 y el color de reposo viven en display/UiButtons (uiBtnStripLit).
 static void strip_set_lit(uint8_t idx, bool lit) {
     if (idx >= 4 || !s_strips[idx]) return;
-    if (lit) {
-        uint32_t c = s_accent_cols[idx];
-        lv_obj_set_style_bg_color(s_strips[idx],
-            lv_color_make(brighten((c>>16)&0xFF),
-                          brighten((c>> 8)&0xFF),
-                          brighten( c     &0xFF)), 0);
-    } else {
-        lv_obj_set_style_bg_color(s_strips[idx], lv_color_hex(s_dim_cols[idx]), 0);
-    }
+    uiBtnStripLit(s_strips[idx], s_accent_cols[idx], s_dim_cols[idx], lit);
 }
 
 // ── Callback botones ──────────────────────────────────────────────────
@@ -410,40 +396,20 @@ static void btn_event_cb(lv_event_t* e) {
 static lv_obj_t* make_btn(lv_obj_t* parent, int32_t btn_x, int32_t btn_y,
                            const char* label, uint32_t accent_col, uint32_t dim_col,
                            uint32_t bg_col, uint8_t idx) {
-    lv_obj_t* btn = lv_obj_create(parent);
-    lv_obj_set_pos(btn, btn_x, btn_y);
-    lv_obj_set_size(btn, BTN_W, BTN_H);
-    lv_obj_set_style_bg_color(btn, lv_color_hex(bg_col), 0);
-    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(btn, 0, 0);
-    lv_obj_set_style_radius(btn, 0, 0);
-    lv_obj_set_style_pad_all(btn, 0, 0);
-    lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(btn, btn_event_cb, LV_EVENT_ALL, (void*)(uintptr_t)idx);
-
-    int32_t strip_y = (btn_y < PAD_START_Y) ? (BTN_H - 4) : 0;
-    lv_obj_t* strip = lv_obj_create(btn);
-    lv_obj_set_pos(strip, 0, strip_y);
-    lv_obj_set_size(strip, BTN_W, 4);
-    lv_obj_set_style_bg_color(strip, lv_color_hex(dim_col), 0);
-    lv_obj_set_style_bg_opa(strip, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(strip, 0, 0);
-    lv_obj_set_style_radius(strip, 0, 0);
-    lv_obj_set_style_pad_all(strip, 0, 0);
-    lv_obj_clear_flag(strip, LV_OBJ_FLAG_CLICKABLE);
-    s_strips[idx]      = strip;
+    // (2026-11-14 11:36) La construcción vive ahora en display/UiButtons (la FORMA validada de Kaos:
+    // colores + franja de 4 px), compartida con Hilo y Lights. Resultado idéntico al código anterior:
+    // el LVGL (btn_x, btn_y, BTN_W×BTN_H) se pasa a rectángulo físico (w=BTN_H, h=BTN_W, sx=btn_y,
+    // sy=P4_W−btn_x−BTN_W); franja en el borde que mira al pad (columna izq → derecha, der → izquierda,
+    // igual que el antiguo strip_y); el feedback de pulsación sigue siendo el de btn_event_cb.
+    UiBtnEdge edge = (btn_y < PAD_START_Y) ? UiBtnEdge::RIGHT : UiBtnEdge::LEFT;
+    UiBtn b = uiBtnCreate(parent, btn_y, P4_W - btn_x - BTN_W, BTN_H, BTN_W, edge, label,
+                          UiBtnColors{accent_col, dim_col, bg_col},
+                          btn_event_cb, (void*)(uintptr_t)idx, /*autoFeedback*/ false);
+    s_strips[idx]      = b.strip;
     s_accent_cols[idx] = accent_col;
     s_dim_cols[idx]    = dim_col;
 
-    lv_obj_t* lbl = lv_label_create(btn);
-    lv_label_set_text(lbl, label);
-    lv_obj_set_style_text_color(lbl, lv_color_hex(COL_TEXT), 0);
-    lv_obj_set_style_text_font(lbl, &lv_font_montserrat_24, 0);
-    lv_obj_align(lbl, LV_ALIGN_CENTER, 15, 0);
-    rot_label(lbl);
-
-    return btn;
+    return b.obj;
 }
 
 // ── Crea rejilla 8×8 de dots ──────────────────────────────────────────
@@ -495,29 +461,16 @@ void uiKaossCreate(lv_obj_t* parent) {
     rot_label(s_lbl_synth);
     s_accent_cols[1] = synthColor();
 
-    s_lbl_hold = lv_label_create(s_btn[0]);
-    lv_label_set_text(s_lbl_hold, "OFF");
-    lv_obj_set_style_text_color(s_lbl_hold, lv_color_hex(COL_TEXT_DIM), 0);
-    lv_obj_set_style_text_font(s_lbl_hold, &lv_font_montserrat_14, 0);
-    lv_obj_align(s_lbl_hold, LV_ALIGN_CENTER, -15, 0);
-    rot_label(s_lbl_hold);
+    s_lbl_hold = uiBtnAddSub(s_btn[0], "OFF", COL_TEXT_DIM);   // subetiqueta (UiButtons, 2026-11-14 11:36)
 
     s_btn[2] = make_btn(parent, BTN_W, PAD_START_Y + PAD_SIZE, "PRESET", synthColor(), darken(synthColor(), 20), COL_BTN_BG, 2);
     s_btn[3] = make_btn(parent, 0,     PAD_START_Y + PAD_SIZE, "MODO",   COL_UIMODE_LIGHTS, COL_BTN_MODE, COL_BTN_MODE, 3);   // botón de función (2026-10-12 13:22, antes PANIC)
 
-    s_lbl_preset = lv_label_create(s_btn[2]);
-    lv_obj_set_style_text_color(s_lbl_preset, lv_color_hex(COL_TEXT_DIM), 0);
-    lv_obj_set_style_text_font(s_lbl_preset, &lv_font_montserrat_14, 0);
-    lv_obj_align(s_lbl_preset, LV_ALIGN_CENTER, -15, 0);
-    rot_label(s_lbl_preset);
+    s_lbl_preset = uiBtnAddSub(s_btn[2], "", COL_TEXT_DIM);   // el texto lo pone uiKaossUpdatePreset() justo debajo
     uiKaossUpdatePreset();
 
-    lv_obj_t* lbl_panic = lv_label_create(s_btn[3]);
-    lv_label_set_text(lbl_panic, "LIGHTS >");   // siguiente modo desde Kaos (2026-10-12 13:22, antes "ALL OFF")
-    lv_obj_set_style_text_color(lbl_panic, lv_color_hex(COL_UIMODE_LIGHTS), 0);
-    lv_obj_set_style_text_font(lbl_panic, &lv_font_montserrat_14, 0);
-    lv_obj_align(lbl_panic, LV_ALIGN_CENTER, -15, 0);
-    rot_label(lbl_panic);
+    // siguiente modo desde Kaos (2026-10-12 13:22, antes "ALL OFF") — subetiqueta vía UiButtons (2026-11-14 11:36)
+    uiBtnAddSub(s_btn[3], "LIGHTS >", COL_UIMODE_LIGHTS);
 
     // BPM — overlay independiente sobre la esquina física superior-izquierda
     // (encima del botón HOLD, 2026-07-14: "ponlo encima de hold... mover a

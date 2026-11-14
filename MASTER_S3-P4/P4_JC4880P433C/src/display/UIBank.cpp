@@ -30,7 +30,6 @@
 #include "../midi/TG55Patches.h"
 #include "../nvs/FavStore.h"
 #include "../neotrellis/NeoTrellis.h"
-#include "../ui/UiController.h"
 #include "lvgl.h"
 #include <stdio.h>
 #include <string.h>
@@ -161,9 +160,6 @@ struct SynthSoundDesc {
     bool    slowSend;     // true = CC0→delay→CC32→delay→PC en vez de ráfaga junta
                            // (MOTIF-RACK — cadena MIDI THRU larga en el UMC1820,
                            // diagnóstico 2026-07-12, ver UIBANK_SLOW_SEND_MS)
-    // Selección de banco+voz por SysEx en lugar de CC0/CC32/PC (2026-11-14 10:08).
-    // nullptr = camino normal. MOTIF: Logic descarta CC0/CC32 → sendMotifPartPatch.
-    void (*sysexPatch)(uint8_t msb, uint8_t lsb, uint8_t pc) = nullptr;
 };
 
 static const SynthSoundDesc kSynthDesc[NUM_SYNTHS] = {
@@ -172,7 +168,7 @@ static const SynthSoundDesc kSynthDesc[NUM_SYNTHS] = {
     /* TG55   */ { kTG55Banks, 1, nullptr, 0, tg55ProgName, nullptr, nullptr, 64, 128, true, false },
     /* D110   */ { nullptr, 0, nullptr, 0, nullptr, nullptr, nullptr, 128, 128, false, false },
     /* WAVE   */ { nullptr, 0, nullptr, 0, nullptr, nullptr, nullptr, 128, 128, false, false },
-    /* MOTIF  */ { kMotifBanks, 8, nullptr, 0, motifProgName, nullptr, nullptr, 128, 128, false, true, sendMotifPartPatch },
+    /* MOTIF  */ { kMotifBanks, 8, nullptr, 0, motifProgName, nullptr, nullptr, 128, 128, false, true },
 };
 static const SynthSoundDesc& activeDesc() { return kSynthDesc[(int)g_currentSynth]; }
 
@@ -181,9 +177,7 @@ static const SynthSoundDesc& activeDesc() { return kSynthDesc[(int)g_currentSynt
 // slowSend (MOTIF, retardo entre mensajes — ver SynthSoundDesc).
 static void sendPatchSelect(uint8_t msb, uint8_t lsb, uint8_t pc) {
     uint8_t ch = g_midiChannel;
-    if (activeDesc().sysexPatch) {
-        activeDesc().sysexPatch(msb, lsb, pc);   // MOTIF: SysEx Multi Part (2026-11-14 10:08)
-    } else if (activeDesc().noBankSelect) {
+    if (activeDesc().noBankSelect) {
         sendPC(ch, pc);
     } else if (activeDesc().slowSend) {
         sendCC(ch, 0, msb);
@@ -196,8 +190,8 @@ static void sendPatchSelect(uint8_t msb, uint8_t lsb, uint8_t pc) {
     }
 }
 
-// Etiqueta de la pestaña de sonidos según el synth activo (2026-11-14 10:08).
-// Tabla en config.h (UIBANK_SON_TAB_LABELS), mismo orden que ExSynth.
+// Etiqueta de la pestaña de sonidos según el synth activo (2026-11-14 12:15): "VOICES" en Motif, "SON" en el
+// resto. Tabla en config.h (UIBANK_SON_TAB_LABELS), mismo orden que ExSynth. SOLO la etiqueta: no toca el envío MIDI.
 static const char* sonTabText() {
     static const char* const kLbl[] = { UIBANK_SON_TAB_LABELS };
     uint8_t i = (uint8_t)g_currentSynth;
@@ -772,7 +766,7 @@ static void tabview_changed_cb(lv_event_t* e) {
 // ── Callback cerrar ──────────────────────────────────────────────────────
 static void close_cb(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-    uiCtlRequest(UiEvent::BANK_CLOSE);   // el controlador decide y cierra (2026-11-14 11:28)
+    uiBankHide();
 }
 
 // ── API pública ───────────────────────────────────────────────────────────
@@ -896,10 +890,9 @@ void uiBankCreate(lv_obj_t* parent) {
     rot_label(lbl_x);
 }
 
-// (2026-11-14 11:28) uiBankShow/uiBankHide son VISTA pasiva: solo las llama ui/UiController.cpp, que
-// además publica g_bankOpen ANTES de llamarlas. Ya no escriben el flag.
 void uiBankShow() {
     if (!s_cont) return;
+    g_bankOpen = true;
     ensure_tab_built(0);
     fav_render_page(s_fav_curPage);
     lv_obj_clear_flag(s_cont, LV_OBJ_FLAG_HIDDEN);
@@ -920,6 +913,7 @@ void uiBankHide() {
     bankLastSelFlushIfDirty();   // último PC por banco (2026-07-13) — flush al cerrar además del periódico
     lv_obj_add_flag(s_cont, LV_OBJ_FLAG_HIDDEN);
     s_open = false;
+    g_bankOpen = false;
     neotrellisRestoreKaoss();
 }
 
@@ -956,7 +950,7 @@ void uiBankSynthChanged() {
     syncBankSelToSynth();
     if (s_lbl_synth) lv_label_set_text(s_lbl_synth, synthLabelText());
     if (s_box_synth) lv_obj_set_style_bg_color(s_box_synth, lv_color_hex(synthColorHex()), 0);
-    if (s_tabview) {   // etiqueta pestaña sonidos por synth (2026-11-14 10:08): botón índice 1 de la tabbar
+    if (s_tabview) {   // etiqueta de la pestaña de sonidos por synth (2026-11-14 12:15): botón índice 1 de la tabbar
         lv_obj_t* tbtn = lv_obj_get_child(lv_tabview_get_tab_bar(s_tabview), 1);
         lv_obj_t* tlbl = tbtn ? lv_obj_get_child(tbtn, 0) : NULL;
         if (tlbl) lv_label_set_text(tlbl, sonTabText());
@@ -1041,4 +1035,5 @@ void uiBankDestroy() {
     s_lastSentPerf = false;
     s_lastSentSynth = ExSynth::JV2080;
     s_open = false;
+    g_bankOpen = false;
 }

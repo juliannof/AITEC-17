@@ -31,6 +31,7 @@
 #include "../kaoss/KaossPad.h"
 #include "../midi/MIDIClock.h"
 #include "../ui/UiController.h"
+#include "../hilo/HiloMemory.h"
 
 static Adafruit_NeoTrellis s_left;   // 0x2F — col 0-3
 static Adafruit_NeoTrellis s_right;  // 0x2E — col 4-7
@@ -163,9 +164,8 @@ static uint32_t modeColor() {
 // Es réplica EXACTA de lo que hacen cb_left/cb_right en cada modo (sin Bank, despierto):
 //   · L0 (reposo) funciona SIEMPRE.
 //   · LIGHTS: solo L1 (modo), L2/L6 (brillo). Panel derecho entero, sin función.
-//   · HILO: L1,L2,L4,L5,L6 y selección de synth. L3/L7/L11/L15 (preset) y panel derecho: inertes
-//     hasta la Fase 4 (memorias Hilo).
-//   · KAOS: todas.
+//   · HILO y KAOS: todas (en Hilo las teclas de preset seleccionan memorias HILO, Fase 4, 2026-11-14 12:55;
+//     en Kaos, memorias Kaos).
 // Si se cambia el comportamiento de una tecla en cb_left/cb_right hay que cambiar esto también
 // (Fase B del UiController: ambos saldrán de UNA sola tabla). Con Banco abierto pinta paintBank().
 static bool keyHasFunction(bool leftPanel, uint8_t k) {
@@ -173,22 +173,27 @@ static bool keyHasFunction(bool leftPanel, uint8_t k) {
     if (leftPanel) {
         if (k == 0) return true;
         if (m == UiMode::LIGHTS) return k == 1 || k == 2 || k == 6;
-        if ((k % 4) == 3)        return m == UiMode::KAOS;   // L3,L7,L11,L15: preset Kaos
-        return true;
+        return true;                         // L3,L7,L11,L15 = preset (Kaos o Hilo); el resto, como siempre
     }
-    return m == UiMode::KAOS;              // panel derecho = presets Kaos
+    return m != UiMode::LIGHTS;              // panel derecho = presets (Kaos o Hilo)
+}
+
+// Memoria/preset ACTIVO para pintar el LED seleccionado: la de Hilo en modo Hilo, la de Kaos en el resto.
+static uint8_t activePreset() {
+    return (bool)g_hiloOpen ? hiloMemGetPreset() : kaoss.getPreset();
 }
 
 // ── LED refresh ────────────────────────────────────────────────────────
 static void refreshLeft() {
     s_left.pixels.setPixelColor(5, (bool)g_holdMode ? bright(COL_FUNC_HOLD) : dim(COL_FUNC_HOLD));
+    // (el preset activo sale de activePreset(): memoria Hilo en modo Hilo, preset Kaos en el resto)
     s_left.pixels.setPixelColor(1, dim(modeColor()));   // botón de función: color del modo (2026-10-12 13:22, antes PANIC)
     s_left.pixels.setPixelColor(2, dim(COL_ACCENT));   // brillo pantalla + (2026-07-14, antes SCALE)
     s_left.pixels.setPixelColor(4, dim(synthColor()));
     s_left.pixels.setPixelColor(0, 0u);                 // metrónomo — apagado en reposo, ver metronomeUpdate()
     s_left.pixels.setPixelColor(6, dim(COL_ACCENT));   // brillo pantalla − (2026-07-14)
 
-    uint8_t  preset = kaoss.getPreset();
+    uint8_t  preset = activePreset();
     uint32_t sc     = synthColor();   // color por synth (2026-07-14) — antes modeColor()
     for (int row = 0; row < 4; row++) {
         int k = row * 4 + 3;              // L3,L7,L11,L15
@@ -201,7 +206,7 @@ static void refreshLeft() {
 }
 
 static void refreshRight() {
-    uint8_t  preset = kaoss.getPreset();
+    uint8_t  preset = activePreset();
     uint32_t sc     = synthColor();   // color por synth (2026-07-14) — antes modeColor()
     for (int k = 0; k < NEO_TRELLIS_NUM_KEYS; k++) {
         if (!keyHasFunction(false, (uint8_t)k)) { s_right.pixels.setPixelColor(k, 0u); continue; }   // sin función → apagada (2026-11-14 11:28)
@@ -280,7 +285,7 @@ static TrellisCallback cb_left(keyEvent evt) {
     } else if ((k % 4) == 3) {                        // L3,L7,L11,L15 — preset directo (2026-07-14)
         // En Hilo las teclas de preset quedan inertes hasta la Fase 4 (memorias Hilo, 2026-11-14 11:15):
         // si no, cambiarían el preset KAOS y mostrarían su popup en una pantalla que no lo usa.
-        if (pressed && !(bool)g_hiloOpen) g_trellis_setPreset = presetIndexLeft(k);
+        if (pressed) g_trellis_setPreset = presetIndexLeft(k);   // en Hilo, main.cpp lo enruta a hiloMemSetPreset
     } else if (g_currentMode == ExMode::KAOSS_XY) {   // L8,9,10,12,13,14 — selección directa synth
         int8_t syn = synthForKey(k);
         if (syn >= 0 && pressed) {
@@ -311,7 +316,7 @@ static TrellisCallback cb_right(keyEvent evt) {
         return 0;
     }
 
-    if (pressed && !(bool)g_hiloOpen) {              // R0-R15 — preset directo (2026-07-14); inerte en Hilo hasta la Fase 4 (2026-11-14 11:15)
+    if (pressed) {                                   // R0-R15 — preset directo (2026-07-14); en Hilo, memoria Hilo (2026-11-14 12:55)
         g_trellis_setPreset = presetIndexRight(k);
     }
     return 0;
@@ -513,7 +518,7 @@ void neotrellisUpdate() {
     static uint8_t  s_lastPreset = 255;
     static bool     s_lastHold   = false;
     static ExSynth  s_lastSynth  = ExSynth::JV2080;
-    uint8_t curPreset = kaoss.getPreset();
+    uint8_t curPreset = activePreset();
     bool    curHold   = (bool)g_holdMode;
     ExSynth curSynth  = g_currentSynth;
 

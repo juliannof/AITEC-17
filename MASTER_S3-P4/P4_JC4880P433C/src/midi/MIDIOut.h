@@ -3,6 +3,12 @@
 #include <Arduino.h>
 #include "../config.h"   // JVSoundMode
 
+// Crea el mutex del USB-MIDI (2026-11-14 11:45). Llamar UNA vez en setup(), tras MIDI.begin() y
+// ANTES de crear tareas que envíen MIDI. Sin él los envíos funcionan igual, pero sin exclusión.
+void midiOutInit();
+// Pitch Bend 14 bit: value14 = 0..16383, centro 8192 (modo Hilo). ch = canal MIDI 1-16.
+void sendPitchBend(uint8_t ch, uint16_t value14);
+
 void sendCC(uint8_t ch, uint8_t cc, uint8_t val);
 void sendNote(uint8_t ch, uint8_t note, uint8_t vel, bool on);
 void sendAllNotesOff(uint8_t ch);

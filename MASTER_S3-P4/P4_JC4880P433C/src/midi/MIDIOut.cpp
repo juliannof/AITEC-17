@@ -4,11 +4,30 @@
 
 extern USBMIDI MIDI;
 
+// ── Exclusión mutua del USB-MIDI (2026-11-14 11:45) ─────────────────────────────────────
+// Hasta ahora escribía un único hilo (Core1/LVGL: Kaos, Banco, SysEx). El modo Hilo añade un
+// segundo escritor — el emisor de pitch bend a ~100 Hz en su propia tarea (hilo/HiloEngine) — y
+// el USB-MIDI no es seguro ante escrituras concurrentes. Cada mensaje (o secuencia que debe
+// salir junta: Bank Select+PC, un SysEx entero) se envía con el mutex tomado. Los retardos
+// (vTaskDelay entre mensajes del Motif) quedan FUERA del mutex.
+static SemaphoreHandle_t s_midiMtx = NULL;
+
+void midiOutInit() {
+    if (!s_midiMtx) s_midiMtx = xSemaphoreCreateMutex();
+}
+
+struct MidiLock {
+    MidiLock()  { if (s_midiMtx) xSemaphoreTake(s_midiMtx, portMAX_DELAY); }
+    ~MidiLock() { if (s_midiMtx) xSemaphoreGive(s_midiMtx); }
+};
+
 void sendCC(uint8_t ch, uint8_t cc, uint8_t val) {
+    MidiLock lk;
     MIDI.controlChange(cc, val, ch);
 }
 
 void sendNote(uint8_t ch, uint8_t note, uint8_t vel, bool on) {
+    MidiLock lk;
     if (on) MIDI.noteOn(note, vel, ch);
     else    MIDI.noteOff(note, 0, ch);
 }
@@ -18,18 +37,29 @@ void sendAllNotesOff(uint8_t ch) {
 }
 
 void sendBankPC(uint8_t ch, uint8_t msb, uint8_t lsb, uint8_t pc) {
+    MidiLock lk;                       // los 3 mensajes salen juntos, sin intercalar pitch bend
     MIDI.controlChange(0,  msb, ch);   // CC0  Bank Select MSB
     MIDI.controlChange(32, lsb, ch);   // CC32 Bank Select LSB
     MIDI.programChange(pc, ch);        // Program Change
 }
 
 void sendPC(uint8_t ch, uint8_t pc) {
+    MidiLock lk;
     MIDI.programChange(pc, ch);
+}
+
+// Pitch Bend 14 bit (2026-11-14 11:45): 0..16383, centro 8192. Usa la sobrecarga uint16_t de USBMIDI
+// (verificada en USBMIDI.cpp: constrain 0..16383 y reparto LSB/MSB de 7 bits). El cast explícito evita
+// la ambigüedad con las sobrecargas int16_t (−8192..8191) y double (−1..1).
+void sendPitchBend(uint8_t ch, uint16_t value14) {
+    MidiLock lk;
+    MIDI.pitchBend((uint16_t)value14, ch);
 }
 
 // Trocea un SysEx de 12 bytes (múltiplo exacto de 3) en paquetes USB-MIDI
 // class-compliant: CIN 0x4 = SysEx continúa, CIN 0x7 = termina con 3 bytes.
 static void sendSysEx12(const uint8_t bytes[12]) {
+    MidiLock lk;   // el SysEx entero sale sin intercalar otros mensajes (2026-11-14 11:45)
     for (uint8_t i = 0; i < 12; i += 3) {
         midiEventPacket_t pkt;
         pkt.header = (i + 3 >= 12) ? 0x07 : 0x04;
@@ -44,6 +74,7 @@ static void sendSysEx12(const uint8_t bytes[12]) {
 // no múltiplo de 3 como el sendSysEx12 del JV-2080). CIN 0x04=continúa(3),
 // 0x05/0x06/0x07=termina con 1/2/3 bytes (USB-MIDI class-compliant estándar).
 static void sendSysEx(const uint8_t* bytes, uint8_t len) {
+    MidiLock lk;   // el SysEx entero sale sin intercalar otros mensajes (2026-11-14 11:45)
     uint8_t i = 0;
     while (i < len) {
         uint8_t remain = len - i;

@@ -13,16 +13,20 @@
 // LVGL 9.5.0: lv_slider aplica la transformación al punto táctil.
 //
 // Layout físico (800×480):
-//   y  10: título "LIGHTS"                          estado del WiFi (derecha)
+//   y  10: título "LIGHTS"                                     [símbolo WiFi] (arriba a la derecha)
 //   y  50:    87%                    OFF
 //   y 105: ┃ ● ┃  (barra 18×260, pomo 46; el pomo no pisa el texto)   ┃   ┃
-//   y 388: LAMPARITA              LED ORDENADOR               [VOLVER]
-//   y 424: [PRESETS ▼] bajo cada fader (lista desplegable, 2026-10-12 16:05)
-//   Esquina sup. dcha. bajo el estado: icono WiFi discreto (abre la configuración)
+//   y 388: LAMPARITA              LED ORDENADOR                [WIFI OTA]
+//   y 424: [PRESETS ▼] bajo cada fader (lista desplegable)       [MODO]
+//
+// (2026-11-14 11:36) BOTONES con la FORMA validada de Kaos (display/UiButtons: colores + franja de
+// 4 px, sin borde ni redondeo). El SÍMBOLO WiFi es el único indicador de red: VERDE conectado,
+// ROJO no; se quitó el texto de estado. MODO sustituye a VOLVER (siguiente modo: Hilo).
 //
 // Nota: geometría de primera pasada, sin validar visualmente en hardware.
 #include "UILights.h"
 #include "UIMode.h"
+#include "UiButtons.h"
 #include "UIWifiCfg.h"
 #include "UIPresets.h"
 #include "../ota/OtaManager.h"
@@ -54,14 +58,14 @@ static const char*    kName[WLED_DEV_COUNT]  = { "LAMPARITA", "LED ORDENADOR" };
 static lv_obj_t*   s_cont   = NULL;
 static lv_obj_t*   s_sl[WLED_DEV_COUNT];
 static lv_obj_t*   s_val[WLED_DEV_COUNT];
-static lv_obj_t*   s_stat   = NULL;
+static UiBtn       s_wifi   = {};       // símbolo WiFi = indicador de red (2026-11-14 11:36)
+static int         s_wifiOk = -1;       // último estado pintado (-1 = ninguno): no repintar sin cambios
 static lv_timer_t* s_tmr    = NULL;
 static bool        s_open   = false;
 static char        s_valTxt[WLED_DEV_COUNT][8];
 static uint32_t    s_touchTick[WLED_DEV_COUNT];     // lv_tick del último valor movido por el usuario (2026-10-12 16:24)
 static bool        s_touched[WLED_DEV_COUNT];
 #define UI_HOLD_MS 3000   // tras mover un fader, el valor del usuario manda: no se resincroniza con estados antiguos
-static char        s_statTxt[40];
 
 static void rot_label(lv_obj_t* lbl) {
     lv_obj_set_style_transform_rotation(lbl, 900, 0);
@@ -127,11 +131,14 @@ static void sync_from_state() {
     }
 }
 
-static void set_status(const char* t, uint32_t col) {
-    if (strcmp(t, s_statTxt) == 0) return;           // no invalidar sin cambios
-    strlcpy(s_statTxt, t, sizeof(s_statTxt));
-    lv_label_set_text(s_stat, t);
-    lv_obj_set_style_text_color(s_stat, lv_color_hex(col), 0);
+// Símbolo WiFi = indicador de red (2026-11-14 11:36): verde conectado, rojo no. Sin texto.
+// Cualquier estado que no sea CONECTADO (conectando, fallo, sin credenciales, apagado) es rojo.
+static void set_wifi(bool ok) {
+    if (!s_wifi.obj || s_wifiOk == (ok ? 1 : 0)) return;   // no invalidar sin cambios
+    s_wifiOk = ok ? 1 : 0;
+    uint32_t col = ok ? (uint32_t)COL_WIFI_OK : (uint32_t)COL_WIFI_KO;
+    lv_obj_set_style_text_color(s_wifi.lbl, lv_color_hex(col), 0);
+    uiBtnSetColors(s_wifi, col, uiBtnDarken(col, 20));      // franja de reposo y acento al pulsar
 }
 
 static void tick_cb(lv_timer_t* t) {
@@ -139,13 +146,7 @@ static void tick_cb(lv_timer_t* t) {
     if (!s_open) return;
     if (!g_sleeping) wledWifiRequest();   // (2026-10-12 16:13) WiFi bajo demanda: mientras se miran/operan las luces
     sync_from_state();
-    switch (wledWifiState()) {
-        case WLED_WIFI_CONNECTED:  set_status("WIFI CONECTADO", 0x00CC66); break;
-        case WLED_WIFI_CONNECTING:
-        case WLED_WIFI_IDLE:       set_status("CONECTANDO...", COL_ACCENT); break;   // IDLE dura <100 ms al abrir
-        case WLED_WIFI_FAILED:     set_status("SIN WIFI: REVISA SSID/CLAVE", 0xFF5555); break;
-        default:                   set_status("SIN WIFI: CONFIGURA LA RED", COL_TEXT_DIM); break;
-    }
+    set_wifi(wledWifiState() == WLED_WIFI_CONNECTED);
 }
 
 static void wifi_btn_cb(lv_event_t* e) {
@@ -165,7 +166,7 @@ static void presets_ws_cb(lv_event_t* e) {
 
 static void back_btn_cb(lv_event_t* e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-    uiModeNext();   // Lights → ExPressif
+    uiModeNext();   // MODO: Lights → Hilo (2026-11-14 11:36, antes VOLVER → ExPressif)
 }
 
 // WIFI OTA (2026-11-14 10:41): un toque → reinicio en modo OTA-only. Sin confirmación,
@@ -175,46 +176,13 @@ static void ota_btn_cb(lv_event_t* e) {
     otaRequestReboot();
 }
 
-// Botón estándar del proyecto: fondo oscuro, borde y texto en el color del modo Lights
-// (o en `col`: el botón WIFI OTA va en rojo, como todo lo de OTA en el S2).
-static void make_button(const char* text, int sx, int sy, int w, int h, lv_event_cb_t cb,
-                        uint32_t col = COL_UIMODE_LIGHTS) {
-    lv_obj_t* b = lv_btn_create(s_cont);
-    put(b, sx, sy, w, h);
-    lv_obj_set_style_bg_color(b, lv_color_hex(COL_BTN_BG), 0);
-    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(b, 2, 0);
-    lv_obj_set_style_border_color(b, lv_color_hex(col), 0);
-    lv_obj_set_style_radius(b, 8, 0);
-    lv_obj_set_style_shadow_width(b, 0, 0);
-    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t* l = lv_label_create(b);
-    lv_label_set_text(l, text);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_16, 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(col), 0);
-    lv_obj_center(l);
-    rot_label(l);
-}
-
-// Botón discreto (2026-10-12 15:54): solo icono, gris tenue, sin relleno llamativo. Para acciones
-// poco frecuentes (configurar WiFi) que no deben competir con los faders.
-static void make_subtle_button(const char* symbol, int sx, int sy, int w, int h, lv_event_cb_t cb) {
-    lv_obj_t* b = lv_btn_create(s_cont);
-    put(b, sx, sy, w, h);
-    lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(b, 1, 0);
-    lv_obj_set_style_border_color(b, lv_color_hex(COL_TEXT_DIM), 0);
-    lv_obj_set_style_radius(b, 8, 0);
-    lv_obj_set_style_shadow_width(b, 0, 0);
-    lv_obj_set_style_bg_opa(b, LV_OPA_20, LV_STATE_PRESSED);
-    lv_obj_set_style_bg_color(b, lv_color_hex(COL_TEXT_DIM), LV_STATE_PRESSED);
-    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t* l = lv_label_create(b);
-    lv_label_set_text(l, symbol);
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_18, 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(COL_TEXT_DIM), 0);
-    lv_obj_center(l);
-    rot_label(l);
+// Botones con la FORMA de Kaos (2026-11-14 11:36): display/UiButtons — colores + franja de 4 px, sin
+// borde ni redondeo. Sustituye a los antiguos make_button/make_subtle_button (contorno de 2 px y
+// esquinas de 8 px). Etiqueta única centrada (lblOffset 0) salvo que se pase subetiqueta. Las acciones
+// siguen disparándose en CLICKED (los callbacks lo comprueban).
+static UiBtn mk_btn(const char* text, int sx, int sy, int w, int h, UiBtnEdge edge, lv_event_cb_t cb,
+                    const UiBtnColors& colors, const lv_font_t* font = nullptr, int lblOffset = 0) {
+    return uiBtnCreate(s_cont, sx, sy, w, h, edge, text, colors, cb, NULL, true, font, lblOffset);
 }
 
 void uiLightsCreate(lv_obj_t* parent) {
@@ -258,18 +226,28 @@ void uiLightsCreate(lv_obj_t* parent) {
                    cx - COL_W / 2, CAP_Y, COL_W, 28);
     }
 
-    s_stat = make_label("", &lv_font_montserrat_16, COL_TEXT_DIM, LV_TEXT_ALIGN_RIGHT, 360, 14, 424, 24);
-    s_statTxt[0] = '\0';
+    // Símbolo WiFi (2026-11-14 11:36): es el ÚNICO indicador de red — verde conectado, rojo no — y sigue
+    // abriendo la configuración. Sin texto de estado. Arriba a la derecha, a la altura del título;
+    // franja por debajo (hacia los faders). Arranca en rojo; tick_cb/uiLightsShow lo ponen en verde.
+    s_wifi = mk_btn(LV_SYMBOL_WIFI, 724, 10, 60, 48, UiBtnEdge::BOTTOM, wifi_btn_cb,
+                    uiBtnColorsNeutral(COL_WIFI_KO), &lv_font_montserrat_24);
+    lv_obj_set_style_text_color(s_wifi.lbl, lv_color_hex(COL_WIFI_KO), 0);
+    s_wifiOk = 0;
 
-    // (2026-10-12 15:54) Antes: botón grande ámbar "CONFIGURAR WIFI". Ahora un icono discreto en la esquina.
-    make_subtle_button(LV_SYMBOL_WIFI, 736, 56, 48, 40, wifi_btn_cb);
+    // PRESETS (2026-10-12 16:05): un botón con desplegable por dispositivo, bajo el nombre. La franja
+    // va arriba (hacia el fader).
+    const UiBtnColors cLights = uiBtnColorsNeutral(COL_UIMODE_LIGHTS);
+    mk_btn("PRESETS  " LV_SYMBOL_DOWN, kColCX[WLED_DEV_MAIN] - 100, 424, 200, 44, UiBtnEdge::TOP, presets_main_cb, cLights);
+    mk_btn("PRESETS  " LV_SYMBOL_DOWN, kColCX[WLED_DEV_WS]   - 100, 424, 200, 44, UiBtnEdge::TOP, presets_ws_cb,   cLights);
 
-    // PRESETS (2026-10-12 16:05): un botón con desplegable por dispositivo, bajo el nombre.
-    make_button("PRESETS  " LV_SYMBOL_DOWN, kColCX[WLED_DEV_MAIN] - 100, 424, 200, 44, presets_main_cb);
-    make_button("PRESETS  " LV_SYMBOL_DOWN, kColCX[WLED_DEV_WS]   - 100, 424, 200, 44, presets_ws_cb);
-    make_button("VOLVER",          620, 410, 164, 52, back_btn_cb);
+    // MODO (sustituye a VOLVER): colores y subetiqueta del modo SIGUIENTE (Hilo), como el MODO de Kaos.
+    UiBtn modo = mk_btn("MODO", 620, 398, 164, 72, UiBtnEdge::TOP, back_btn_cb,
+                        uiBtnColorsMode(COL_UIMODE_HILO), nullptr, 15);
+    uiBtnAddSub(modo.obj, "HILO >", COL_UIMODE_HILO);
+
     // WIFI OTA (2026-11-14 10:41): geometría de primera pasada (520,330 200×60), ajustar en hardware.
-    make_button("WIFI OTA",        520, 330, 200, 60, ota_btn_cb, COL_OTA);
+    // Franja a la izquierda (hacia los faders); rojo OTA.
+    mk_btn("WIFI OTA", 520, 330, 200, 60, UiBtnEdge::LEFT, ota_btn_cb, uiBtnColorsNeutral(COL_OTA));
 
     s_tmr = lv_timer_create(tick_cb, 500, NULL);
     lv_timer_pause(s_tmr);
@@ -281,6 +259,7 @@ void uiLightsShow() {
     s_open = true;   // (2026-11-14 11:28) g_lightsOpen lo publica ui/UiController.cpp, no esta vista
     wledWifiRequest();              // abrir Lights = demanda inmediata
     sync_from_state();
+    set_wifi(wledWifiState() == WLED_WIFI_CONNECTED);   // símbolo WiFi al instante, sin esperar al timer (2026-11-14 11:36)
     if (s_tmr) lv_timer_resume(s_tmr);
 }
 

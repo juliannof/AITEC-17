@@ -58,6 +58,13 @@ void uiCtlInit() {
 
 void uiCtlRequest(UiEvent e) {
     UiState s = unpack(s_packed);
+    // (2026-11-14 12:10) El Banco vuelve a ser como ANTES de esta sesión: se cierra por su cuenta (botón X →
+    // uiBankHide() directo, y escribe g_bankOpen él mismo). Se reconcilia con el estado REAL de la vista para
+    // que el overlay del controlador no se quede en BANCO tras cerrarlo desde su propia pantalla.
+    if (s.overlay == UiOverlay::BANK && !uiBankIsOpen()) {
+        s.overlay = UiOverlay::NONE;
+        publish(s);
+    }
     UiState n = s;
 
     switch (e) {

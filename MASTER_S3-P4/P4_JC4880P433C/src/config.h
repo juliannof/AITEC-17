@@ -108,6 +108,30 @@ enum class UiMode : uint8_t { HILO = 0, KAOS = 1, LIGHTS = 2 };
 #define HILO_BTN_W      150   // ancho de HOLD / PRESET / MODO
 #define HILO_MARKER_D   28    // diámetro del marcador de contacto (Fase 1: validación táctil)
 
+// ── Motor del hilo: pitch bend (Fase 2, 2026-11-14 11:45) — ver hilo/HiloEngine.cpp ────────────
+// Valores por defecto del brief (memoria M01 = vibrato). En la Fase 4 saldrán de NVS ("hilo").
+// (2026-11-14 12:50) 2 → 5: ~19 mm por semitono del Trautonium original (estimación sobre ~93 mm de pantalla,
+// SIN VERIFICAR: medir el ancho real del área táctil). 0,625 cents/px; el bend se satura a ±HILO_BEND_RANGE_ST
+// desde el punto de contacto (con ±2 st, a ~320 px de recorrido).
+#define HILO_SCALE_ST       5     // semitonos que abarca el ANCHO COMPLETO del hilo (escala_st, 1-24)
+#define HILO_BEND_RANGE_ST  2     // bend range del synth en ± semitonos (1-24): DEBE coincidir con el patch.
+                                  // Sin RPN 0 automático hasta verificar cada synth contra manual (brief §10)
+#define HILO_THREAD_PX      800   // ancho físico del hilo en px: cents/px = escala_st·100 / HILO_THREAD_PX
+#define HILO_OUT_PERIOD_MS  10    // periodo del emisor (~100 Hz)
+#define HILO_SLEW_MS        80    // retorno lineal al centro al soltar con HOLD OFF
+#define HILO_SEG_MIN_MS     10    // el tramo de interpolación entre dos muestras táctiles dura lo que
+#define HILO_SEG_MAX_MS     50    // separa las muestras, acotado a este rango
+
+// ── Hilo Fase 3/4 (2026-11-14 12:55) ─────────────────────────────────────────────────────
+#define HILO_SLOTS          20    // memorias por synth (NVS "hilo"), mismo reparto que Kaos
+#define HILO_CC_NONE        0xFF  // destino de presión sin asignar
+#define HILO_TOUCH_PERIOD_MS 5    // la tarea táctil rápida lee la GT911 cada 5 ms (≈200 Hz de sondeo); el
+                                  // ritmo real de coordenadas NUEVAS lo marca la propia GT911 ([TOUCH-DIAG])
+#define HILO_ANCHOR_MS      300   // el ancla de un toque usa la coordenada del toque-abajo si es de hace <300 ms
+#define HILO_LFO_FADE_MS    300   // el vibrato (LFO) entra en rampa de 300 ms tras el retardo
+#define HILO_AREA_TOP       (HILO_STRIP_H + HILO_STRIP_GAP)   // y físico donde empieza el hilo (80)
+#define HILO_AREA_H         (480 - HILO_AREA_TOP)             // alto del hilo = recorrido de Y (400 px)
+
 // ── Diagnóstico temporal del touch (2026-11-14 11:15) — Fase 0 modo Hilo ──
 // 1 = Display.cpp loguea cada segundo (solo con dedo apoyado) las lecturas/s del read_cb de LVGL
 // y cuántas traen coordenadas nuevas. Sirve para decidir si hace falta leer la GT911 fuera de LVGL.
@@ -296,6 +320,13 @@ enum class JVSoundMode : uint8_t { PERFORMANCE = 0, PATCH = 1 };
 #define WLED_SCAN_MAX          12                 // redes máx. en la lista del barrido (2026-10-12 13:58)
 #define WIFI_PASS_MAX          63                 // longitud máx. clave WPA2 (2026-10-12 13:50: credenciales por pantalla → NVS)
 
+// ── Identidad USB del ExPressif (2026-11-14 12:40) ──────────────────────────────────────────
+// Distinta de la del Mackie master para que macOS/Logic no los confundan (ver main.cpp, USB.PID).
+// PID de uso local/prototipo (no registrado en espressif/usb-pids) bajo el VID de Espressif 0x303A.
+// Serie "__MAC__" = el core lo sustituye por la MAC del chip: único por placa y estable entre reflasheos.
+#define EXPRESSIF_USB_PID     0x4A01
+#define EXPRESSIF_USB_SERIAL  "__MAC__"
+
 // ── OTA por WiFi (2026-11-14 10:41) — copia del OTA del S2 (docs/WIFI-OTA.md) ──
 // Disparo: botón "WIFI OTA" en LIGHTS → NVS wifi/otaMode=1 → reinicio en modo OTA-only
 // (solo display + WiFi + ElegantOTA, sin USB/MIDI/NeoTrellis/tareas).
@@ -304,6 +335,10 @@ enum class JVSoundMode : uint8_t { PERFORMANCE = 0, PATCH = 1 };
 #define OTA_PROGRESS_MS         1000     // refresco máx. del porcentaje de subida (1/s, como el S2)
 #define OTA_LV_TICK_MS          10       // paso del reloj LVGL en el bucle OTA (igual que taskCore1)
 #define COL_OTA                 0xFF0000 // rojo OTA (el S2 usa rojo para todo lo de OTA)
+// Indicador WiFi de la pantalla LIGHTS (2026-11-14 11:36): el símbolo WiFi lo es TODO — verde = conectado,
+// rojo = no (sin credenciales, conectando o fallo). Ya no hay texto de estado.
+#define COL_WIFI_OK             0x00CC66
+#define COL_WIFI_KO             0xFF3030
 #define COL_SYNTH_JV     0x0044FF
 #define COL_SYNTH_TRI    0x8800FF
 #define COL_SYNTH_TG     0x00CC00
