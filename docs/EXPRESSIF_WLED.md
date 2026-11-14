@@ -1,6 +1,9 @@
 # EXPRESSIF_WLED — Control de iluminación WLED desde el ExPressif
 
 > **ESTADO (2026-10-12 15:14): FASE 1 VALIDADA EN BANCO (log del usuario). FASE 2 PENDIENTE.**
+> **WiFi bajo demanda (2026-10-12 16:14): solo se conecta para operar las luces; ver `WIFI_EXPRESSIF.md` §3b.**
+> **Presets (2026-10-12 16:05, sin validar en banco): botón PRESETS ▼ bajo cada fader con lista desplegable (ver `WIFI_EXPRESSIF.md` §7c).**
+> **Fase 2 iniciada (2026-10-12 15:27, sin validar en banco): sliders de brillo de Lamparita (191) y Led Ordenador (195)**; ver `WIFI_EXPRESSIF.md` §7b.
 > Validado: WiFi por el C6 asocia (`<tu SSID>`, IP 192.168.1.54, RSSI -38) y se leen los dos WLED (`191 on=0 bri=255 ps=-1`, `195 on=0 bri=255 ps=-1`, verificado contra `/json/state` real). Barrido de redes y credenciales por pantalla funcionan.
 > Fase 1 = prueba de WiFi + lectura de estado por log (`src/lights/WledClient.*`).
 > La pantalla Lights (`UILights`) sigue siendo de relleno. Desactivable con `WLED_ENABLE 0` en `config.h`.
@@ -160,6 +163,33 @@ Si falla: el log debe distinguir C6 sin respuesta / WiFi sin asociar / WLED inal
 2. ¿IP fija en `config.h` o mDNS?
 3. ~~¿Cómo se abre la pantalla LUCES?~~ **Resuelto (2026-10-12 13:22):** es el modo **Lights** del botón de función L1 (modos **ExPressif ↔ Lights**). La pantalla `UILights` ya existe como **relleno**; la Fase 2 sustituye su contenido.
 4. ~~¿Empezamos por la Fase 1?~~ **Hecho (2026-10-12 13:36)** con los valores recomendados: `secrets.h` ignorado por git e IP fija en `config.h`. Pendiente validar en banco.
+
+
+## 9b. Inventario de presets (2026-10-12 16:02, lectura de `GET /presets.json`)
+
+| Dispositivo | ID | Tipo | Nombre | Notas |
+|---|---|---|---|---|
+| 191 Lamparita | 1 | preset | Pixelwave | bri 42, fx 129 |
+| | 2 | preset | Azul | bri 42, fx 0 |
+| | 3 | preset | Laterales | bri 42, fx 0 |
+| | 4 | preset | Centro | bri 42, fx 0 |
+| | 5 | preset | Noisemove | bri 115, fx 145 |
+| | 6 | preset | Midnoise | bri 255, fx 135 |
+| | 7 | preset | Rocktaves | bri 85, fx 185 |
+| | 8 | preset | Blanco | bri 255, fx 0 |
+| | 9 | preset | Light | bri 66, fx 145 |
+| | 10 | preset | Enigma | bri 92, fx 145 |
+| 195 Led Ordenador | 1 | preset | Musicar | bri 255, fx 0 |
+| | 2 | **playlist** | Int | presets 6 → 4 → 5 (la que usa el C3_PowerRelay) |
+| | 4 | preset | Int | fx 27 |
+| | 5 | preset | On | fx 3 |
+| | 6 | preset | Off | bri 1 |
+
+- Se aplica con `{"ps":N}`. Cada preset trae su **propio brillo**: el slider debe re-sincronizarse tras aplicarlo.
+- `presets.json` del 191 pesa ~37 KB y el del 195 ~6,5 KB: **leer en flujo y filtrar** (id + `n` + `playlist`),
+  p. ej. ArduinoJson con filtro `{"*":{"n":true,"playlist":{"ps":true}}}`. Los presets pueden cambiar desde la web de WLED:
+  no hardcodear la lista, cargarla al conectar y refrescar bajo demanda.
+- Ojo: `"n"` también aparece en los segmentos; solo vale el `n` del primer nivel de cada preset.
 
 ## 10. Documentación relacionada
 

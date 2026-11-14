@@ -4,6 +4,29 @@
 #pragma once
 #include <Arduino.h>
 
+// ── Versionado de firmware (2026-11-14 10:59) — mismo esquema que el S2 ──────────────
+// Versión = 0.{MINOR}.{FW_REVISION}: MAJOR 0 fijo (fase debug) · MINOR = nº de componentes
+// con HW_STATUS=2 (cambiarlos 1→2 es decisión humana) · PATCH = FW_REVISION.
+// pre_build.py lee estas líneas y genera include/fw_version.h (ver src/fw_info.h).
+// HW_STATUS: 0=no implementado · 1=en progreso/sin validar · 2=funcional y validado
+// HW_STATUS: Display=2     ST7701S MIPI-DSI 480x800 + LVGL v9, rotado a landscape 800x480.
+// HW_STATUS: Touch=2       GT911 capacitivo.
+// HW_STATUS: NeoTrellis=2  2x seesaw 4x4 RGB.
+// HW_STATUS: UsbMidi=2     USB-MIDI hacia Logic Pro.
+// HW_STATUS: Kaoss=2       Kaoss pad XY + presets por synth.
+// HW_STATUS: Bank=1        Motif: cambio de banco bloqueado (Logic descarta CC0/CC32 y SysEx), sin validar.
+// HW_STATUS: Lights=1      Control WLED Fase 2 parcial (brillo y presets), sin validar a fondo.
+// HW_STATUS: WiFi=2        C6 esp-hosted, validado en banco (2026-10-12).
+// HW_STATUS: Ota=1         Ciclo OTA validado (2026-11-14); flashes azules del panel en la subida pendientes.
+//
+// ⚠️ ============================================================ ⚠️
+// 🚫  NO TOCAR FW_REVISION  —  SE GESTIONA AUTOMÁTICAMENTE       🚫
+//     • pre_upload.py  →  sube en cada flash USB (pio run -t upload)
+//     • pre-commit     →  sube en cada commit con cambios en el ExPressif
+//     • un OTA por ElegantOTA NO lo sube (no pasa por pio upload)
+// ⚠️ ============================================================ ⚠️
+#define FW_REVISION 1
+
 // ── Display — LVGL portrait ───────────────────────────────────────────
 #define P4_W          480
 #define P4_H          800
@@ -182,6 +205,18 @@ extern volatile uint8_t g_bankTab;       // pestaña activa (0=FAV 1=SON 2=PERFO
 // (MOTIF-RACK, cadena MIDI THRU larga en el UMC1820 — diagnóstico 2026-07-12).
 #define UIBANK_SLOW_SEND_MS      5
 
+// MOTIF-RACK — selección de banco/voz por SysEx Parameter Change (2026-11-14 10:08)
+// Logic descarta CC0/CC32 (Bank Select) y solo reenvía el PC, así que el Motif
+// recibe banco+voz por SysEx Multi Part: F0 43 1n 6F 37 pp {00=MSB,01=LSB,02=PC} dd F7
+// (MOTIFRACKE2.pdf p.59 Table 8-2, sin checksum). SOLO funciona con el Motif en
+// modo MULTI — en modo Voice no existe SysEx de selección de voz (E2 p.46).
+#define MOTIF_SYSEX_DEV_N        0x00   // nibble n de "1n": Device No. del panel − 1 (SIN VERIFICAR, probar en hardware)
+#define MOTIF_PART_IDX           0x0D   // parte 14 (0x00-0x0F = Part 1-16) = canal 14 del Motif
+
+// Etiqueta de la pestaña de sonidos por synth (2026-11-14 10:08) — MISMO ORDEN
+// que ExSynth: JV2080, TRITON, TG55, D110, WAVE, MOTIF
+#define UIBANK_SON_TAB_LABELS    "SON", "SON", "SON", "SON", "SON", "VOICES"
+
 #define COL_FAV_STAR             0xFF8800   // círculo naranja = favorito
 #define UIBANK_FAV_DOT           20         // diámetro círculo favorito (2026-07-04: antes 12, muy pequeño)
 #define UIBANK_FAV_DOT_MARGIN    38         // distancia borde del botón → CENTRO del círculo (2026-07-05: antes 26, borde del círculo quedaba a solo 16px del borde del botón)
@@ -223,15 +258,34 @@ enum class JVSoundMode : uint8_t { PERFORMANCE = 0, PATCH = 1 };
 #define WLED_ENABLE            1                  // 0 = desactiva todo el módulo (WiFi incluido)
 #define WLED_IP_MAIN           "192.168.1.191"    // principal
 #define WLED_IP_WS             "192.168.1.195"    // workstation (ESP32-S2: peticiones pequeñas)
+#define WLED_WIFI_ON_DEMAND    1                  // 1 = WiFi SOLO para operar las luces (2026-10-12 16:13); 0 = siempre conectada
+#define WLED_WIFI_IDLE_MS      60000              // con ON_DEMAND: desconecta tras este tiempo sin pedir nada
+#define WLED_SLEEP_LIGHTS      1                  // (2026-10-12 16:52) el reposo del ExPressif apaga las luces; al despertar las repone
+#define WLED_SLEEP_LIGHTS_AUTO 0                  // 1 = también en el reposo AUTOMÁTICO por inactividad. 0 (def.): solo con el botón
+                                                  //     (el Led Ordenador ilumina el escritorio: no apagarlo mientras se trabaja con ratón)
+#define WLED_SLEEP_FADE_DS     20                 // fundido de apagado, décimas de s (20 = 2 s)
+#define WLED_WAKE_FADE_DS      8                  // fundido al reponer (0,8 s)
 #define WLED_START_DELAY_MS    5000               // deja arrancar UI/USB-MIDI antes de iniciar WiFi
 #define WLED_WIFI_TIMEOUT_MS   20000              // espera máx. a asociar
 #define WLED_HTTP_TIMEOUT_MS   2000               // por petición
+#define WLED_CMD_MIN_MS        120                // separación mín. entre órdenes al mismo WLED (2026-10-12 15:26); el último valor gana
 #define WLED_POLL_MS           30000              // Fase 1: lectura periódica de diagnóstico
 #define WLED_TASK_STACK        8192
 #define WIFI_SSID_MAX          32                 // longitud máx. SSID (802.11)
 #define WLED_SCAN_TIMEOUT_MS   15000              // máx. espera del barrido (2026-10-12 14:25); la librería esperaría 60 s
+#define WLED_PRESET_MAX        16                 // presets máx. por dispositivo en la lista (2026-10-12 16:04)
+#define WLED_PRESETS_TIMEOUT_MS 6000              // lectura de presets.json (el del 191 pesa ~37 KB)
 #define WLED_SCAN_MAX          12                 // redes máx. en la lista del barrido (2026-10-12 13:58)
 #define WIFI_PASS_MAX          63                 // longitud máx. clave WPA2 (2026-10-12 13:50: credenciales por pantalla → NVS)
+
+// ── OTA por WiFi (2026-11-14 10:41) — copia del OTA del S2 (docs/WIFI-OTA.md) ──
+// Disparo: botón "WIFI OTA" en LIGHTS → NVS wifi/otaMode=1 → reinicio en modo OTA-only
+// (solo display + WiFi + ElegantOTA, sin USB/MIDI/NeoTrellis/tareas).
+#define BRIGHTNESS_OTA          60       // % de brillo de pantalla en modo OTA (escala displaySetBrightness, 0-100)
+#define OTA_WIFI_TIMEOUT_MS     10000    // espera máx. de asociación WiFi (el S2 usa 10 s)
+#define OTA_PROGRESS_MS         1000     // refresco máx. del porcentaje de subida (1/s, como el S2)
+#define OTA_LV_TICK_MS          10       // paso del reloj LVGL en el bucle OTA (igual que taskCore1)
+#define COL_OTA                 0xFF0000 // rojo OTA (el S2 usa rojo para todo lo de OTA)
 #define COL_SYNTH_JV     0x0044FF
 #define COL_SYNTH_TRI    0x8800FF
 #define COL_SYNTH_TG     0x00CC00

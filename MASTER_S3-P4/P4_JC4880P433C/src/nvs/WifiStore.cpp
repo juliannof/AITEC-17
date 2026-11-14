@@ -34,6 +34,38 @@ bool wifiStoreSave(const char* ssid, const char* pass) {
 void wifiStoreClear() {
     Preferences p;
     if (!p.begin("wifi", false)) return;
-    p.clear();
+    // (2026-11-14 10:41) Antes p.clear() — habría borrado también otaPass/otaMode, que
+    // comparten namespace. Ahora solo las credenciales WiFi.
+    p.remove("ssid");
+    p.remove("pass");
     p.end();
+}
+
+bool wifiStoreOtaPass(char* out, size_t size) {
+    if (out && size) out[0] = '\0';
+    Preferences p;
+    if (!p.begin("wifi", false)) return false;   // RW por la misma razón que wifiStoreLoad()
+    // (2026-11-14 11:09) isKey antes de leer: getString() de una clave inexistente registra
+    // "[E] nvs_get_str len fail: otaPass NOT_FOUND" — ruido, no fallo (no hay otaPass por defecto).
+    if (!p.isKey("otaPass")) { p.end(); return false; }
+    String o = p.getString("otaPass", "");
+    p.end();
+    if (out && size) strlcpy(out, o.c_str(), size);
+    return o.length() > 0;
+}
+
+void wifiStoreSetOtaMode(bool on) {
+    Preferences p;
+    if (!p.begin("wifi", false)) return;
+    p.putBool("otaMode", on);
+    p.end();
+}
+
+bool wifiStoreTakeOtaMode() {
+    Preferences p;
+    if (!p.begin("wifi", false)) return false;
+    bool on = p.getBool("otaMode", false);
+    if (on) p.remove("otaMode");   // borrado inmediato: nunca bucle OTA
+    p.end();
+    return on;
 }

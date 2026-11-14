@@ -1,6 +1,6 @@
-// display/UILights.h — Pantalla LIGHTS (AITEC 2026-10-12 13:22)
-// ESTADO: RELLENO. Solo valida la lógica de modos ExPressif/Lights.
-// El contenido real (control WLED por WiFi) está en docs/EXPRESSIF_WLED.md, Fase 2.
+// display/UILights.h — Pantalla LIGHTS (2026-10-12 15:27)
+// Fase 2 (parcial): sliders de brillo de Lamparita (191) y Led Ordenador (195).
+// Pendiente: presets, color/efecto y apagado en reposo. Ver docs/EXPRESSIF_WLED.md.
 #pragma once
 #include "lvgl.h"
 

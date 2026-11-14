@@ -446,7 +446,30 @@ static bool introTick() {
     return true;
 }
 
+// Apagado total previo al modo OTA-only (2026-11-14 10:41). Core1 pide, Core0 ejecuta.
+static volatile bool s_offReq  = false;
+static volatile bool s_offDone = false;
+
+void neotrellisAllOff() {
+    s_offReq = true;
+    uint32_t t0 = millis();
+    while (!s_offDone && (millis() - t0) < 300) vTaskDelay(pdMS_TO_TICKS(5));
+    if (!s_offDone) log_w("[NeoTrellis] AllOff: Core0 no respondió en 300 ms");
+}
+
 void neotrellisUpdate() {
+    if (s_offReq) {   // congelado: solo apaga una vez y no vuelve a pintar ni leer
+        if (!s_offDone) {
+            for (int i = 0; i < NEO_TRELLIS_NUM_KEYS; i++) {
+                s_left.pixels.setPixelColor(i, 0u);
+                s_right.pixels.setPixelColor(i, 0u);
+            }
+            s_left.pixels.show();
+            s_right.pixels.show();
+            s_offDone = true;
+        }
+        return;
+    }
     // En reposo el bucle de Core0 corre a 5 ms (latido fluido, ver más abajo);
     // las teclas se siguen leyendo cada 20 ms como siempre.
     static uint32_t s_lastRead = 0;

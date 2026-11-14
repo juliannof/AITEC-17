@@ -20,3 +20,9 @@ void sendSoundMode(JVSoundMode mode);
 // único mecanismo ya que Program y Combination comparten Bank Select
 // (TRITON_Rack_MIDIimp.TXT, verificado 2026-07-04). ch = canal MIDI (1-16).
 void sendTritonMode(uint8_t ch, bool programMode);
+
+// MOTIF-RACK: banco + voz por SysEx Parameter Change Multi Part (2026-11-14 10:08)
+// — 3 mensajes F0 43 1n 6F 37 pp {00,01,02} dd F7 (MOTIFRACKE2.pdf p.59).
+// Necesario porque Logic descarta CC0/CC32. Requiere Motif en modo MULTI.
+// pc = 0-127 (0-based). Parte y Device N vienen de MOTIF_PART_IDX / MOTIF_SYSEX_DEV_N.
+void sendMotifPartPatch(uint8_t msb, uint8_t lsb, uint8_t pc);

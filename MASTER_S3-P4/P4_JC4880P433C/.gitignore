@@ -5,3 +5,5 @@
 .vscode/ipch
 
 .codegpt
+# Generado por pre_build.py en cada build (versionado FW, 2026-11-14 10:59)
+include/fw_version.h

@@ -9,4 +9,13 @@
 // siempre terminados en '\0' (vacíos si no hay nada).
 bool wifiStoreLoad(char* ssid, size_t ssidSize, char* pass, size_t passSize);
 bool wifiStoreSave(const char* ssid, const char* pass);
-void wifiStoreClear();
+void wifiStoreClear();   // borra SOLO ssid/pass (no otaPass/otaMode, 2026-11-14 10:41)
+
+// ── OTA (2026-11-14 10:41) — mismas claves que el S2 pero en el namespace "wifi" ──
+// otaPass: clave Basic Auth de ElegantOTA (usuario "ota"). Sin clave → sin autenticación
+// (igual que el S2). Devuelve true si hay clave; el buffer queda siempre terminado en '\0'.
+bool wifiStoreOtaPass(char* out, size_t size);
+// otaMode: flag "arranca en OTA-only". Set lo activa; Take lo LEE Y BORRA en el acto
+// (así un fallo posterior nunca deja el equipo en bucle OTA).
+void wifiStoreSetOtaMode(bool on);
+bool wifiStoreTakeOtaMode();

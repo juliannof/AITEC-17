@@ -17,10 +17,14 @@
 #include "display/UIPresetPopup.h"
 #include "display/UILights.h"
 #include "display/UIWifiCfg.h"
+#include "display/UIPresets.h"
 #include "display/UIMode.h"
 #include "lights/WledClient.h"
 #include "nvs/FavStore.h"
 #include "nvs/KaosStore.h"
+#include "nvs/WifiStore.h"
+#include "ota/OtaManager.h"
+#include "fw_info.h"
 
 USBMIDI MIDI;
 
@@ -109,8 +113,14 @@ void taskCore1(void* pv) {
             if (!g_sleeping && midiClockIsRunning()) g_lastActivityMs = now;  // Logic en marcha → no duerme solo
             bool autoSleep = !g_sleeping && (now - g_lastActivityMs >= SLEEP_TIMEOUT_MS);
             if (g_trellis_sleepToggle || autoSleep) {
+                bool byAuto = autoSleep && !g_trellis_sleepToggle;   // reposo por inactividad, no por botón
                 g_trellis_sleepToggle = false;
                 g_sleeping = !g_sleeping;
+#if WLED_SLEEP_LIGHTS
+                // (2026-10-12 16:52) El reposo apaga las luces y al despertar las repone. Por defecto el reposo
+                // AUTOMÁTICO no las toca (WLED_SLEEP_LIGHTS_AUTO=0). Despertar siempre repone.
+                if (!g_sleeping || !byAuto || WLED_SLEEP_LIGHTS_AUTO) wledLightsSleep(g_sleeping);
+#endif
                 g_lastActivityMs = now;
                 displaySetBrightness(g_sleeping ? 0 : g_displayBrightness);
                 log_i("[SLEEP] %s", g_sleeping ? "reposo" : "despierto");
@@ -188,6 +198,7 @@ void taskCore1(void* pv) {
             uiBankCreate(displayGetRoot());          // oculto por defecto
             uiKaosEditCreate(displayGetRoot());      // oculto por defecto (2026-07-14)
             uiLightsCreate(displayGetRoot());        // oculto por defecto, antes de los popups (2026-10-12 13:22)
+            uiPresetsCreate(displayGetRoot());       // lista de presets WLED, oculta (2026-10-12 16:05)
             uiWifiCfgCreate(displayGetRoot());       // SSID/clave por pantalla, oculta, encima de Lights (2026-10-12 13:50)
             uiBrightnessPopupCreate(displayGetRoot()); // topmost, oculto por defecto (2026-07-14)
             uiPresetPopupCreate(displayGetRoot());     // topmost, oculto por defecto (2026-10-11 19:32)
@@ -204,6 +215,24 @@ void taskCore1(void* pv) {
 // ── Setup ─────────────────────────────────────────────────────────────
 void setup() {
     log_i("=== BOOT ExPressif (AITEC) ===");
+    log_i("[BOOT] FW_VERSION=%s FW_BUILD_ID=%s", FW_VERSION, FW_BUILD_ID);
+
+    // ── Arranque OTA-only (2026-11-14 10:41) — equivalente al bloque de setup() del S2 ──
+    // PRIMERO de todo: antes de favInit/kaosInit/NeoTrellis/USB/MIDI/tareas/wledInit.
+    // El flag se borra en el acto (wifiStoreTakeOtaMode lee y borra): si algo falla después,
+    // el siguiente arranque ya es normal y nunca queda en bucle OTA.
+    if (wifiStoreTakeOtaMode()) {
+        log_i("[BOOT] Flag otaMode limpiado");
+        log_i("[BOOT] Modo OTA-only: solo display + WiFi/ElegantOTA");
+        initDisplay();
+        displaySetBrightness(BRIGHTNESS_OTA);
+        otaManager.begin();
+        otaManager.enableForUpload(true);   // no vuelve si todo va bien (bucle bloqueante)
+        // Solo llega aquí si falló (sin credenciales / WiFi no conecta)
+        log_e("[OTA-ONLY] WiFi falló, reiniciando...");
+        delay(100);
+        ESP.restart();
+    }
 
     if (!LittleFS.begin(false)) log_e("LittleFS FALLO");
     else                        log_i("LittleFS OK");

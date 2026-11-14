@@ -12,6 +12,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
+#include <ArduinoJson.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -25,6 +26,77 @@
 static WledState      s_state[WLED_DEV_COUNT];
 static const char* const kDevIp[WLED_DEV_COUNT]   = { WLED_IP_MAIN, WLED_IP_WS };
 static const char* const kDevName[WLED_DEV_COUNT] = { "191 principal", "195 workstation" };
+
+// Órdenes pendientes de brillo (2026-10-12 15:26): -1 = nada; 0 = apagar; 1..255 = encender a ese valor.
+static volatile int16_t  s_cmdBri[WLED_DEV_COUNT] = { -1, -1 };
+static uint32_t          s_cmdLast[WLED_DEV_COUNT] = { 0, 0 };
+
+void wledSetBrightness(WledDev dev, uint8_t bri) {
+    if (dev >= WLED_DEV_COUNT) return;
+    wledWifiRequest();
+    // UI optimista (2026-10-12 16:24): el estado en caché pasa al valor pedido YA, sin esperar a que el
+    // POST llegue al WLED. Así la pantalla no vuelve al valor anterior mientras se envía
+    // (WiFi conectando, 120 ms entre órdenes, latencia del 195...) y no se aprecia lag.
+    WledState& st = s_state[dev];
+    st.valid = true;
+    st.on    = (bri > 0);
+    if (bri > 0) st.bri = bri;
+    s_cmdBri[dev] = (int16_t)bri;
+}
+
+// Presets (2026-10-12 16:04)
+static WledPreset        s_pres[WLED_DEV_COUNT][WLED_PRESET_MAX];
+static int               s_presCount[WLED_DEV_COUNT] = { 0, 0 };
+static volatile uint32_t s_presSeq[WLED_DEV_COUNT]   = { 0, 0 };
+static volatile bool     s_presReq[WLED_DEV_COUNT]   = { false, false };
+static bool              s_presLoaded[WLED_DEV_COUNT] = { false, false };
+static volatile int16_t  s_cmdPs[WLED_DEV_COUNT]     = { -1, -1 };
+static SemaphoreHandle_t s_presMux = NULL;
+
+void     wledPresetsRequest(WledDev dev) { if (dev < WLED_DEV_COUNT) { s_presReq[dev] = true; wledWifiRequest(); } }
+uint32_t wledPresetsSeq(WledDev dev)     { return dev < WLED_DEV_COUNT ? s_presSeq[dev] : 0; }
+void     wledApplyPreset(WledDev dev, uint8_t id) { if (dev < WLED_DEV_COUNT) { s_cmdPs[dev] = (int16_t)id; wledWifiRequest(); } }
+
+int wledPresetsGet(WledDev dev, WledPreset* out, int maxN) {
+    if (dev >= WLED_DEV_COUNT || !out || maxN <= 0) return 0;
+    int n = 0;
+    if (s_presMux && xSemaphoreTake(s_presMux, pdMS_TO_TICKS(100)) == pdTRUE) {
+        n = (s_presCount[dev] < maxN) ? s_presCount[dev] : maxN;
+        memcpy(out, s_pres[dev], sizeof(WledPreset) * (size_t)n);
+        xSemaphoreGive(s_presMux);
+    }
+    return n;
+}
+
+// WiFi bajo demanda (2026-10-12 16:13)
+static volatile uint32_t s_lastNeeded = 0;
+static volatile bool     s_hasDemand  = false;
+
+void wledWifiRequest() {
+    s_lastNeeded = millis();
+    s_hasDemand  = true;
+}
+
+static bool wifiWanted() {
+#if WLED_WIFI_ON_DEMAND
+    return s_hasDemand && (millis() - s_lastNeeded) < WLED_WIFI_IDLE_MS;
+#else
+    return true;
+#endif
+}
+
+// Reposo (2026-10-12 16:52)
+static volatile bool s_sleepWanted  = false;   // lo que pide el ExPressif
+static bool          s_sleepApplied = false;   // lo que ya se envió a las luces
+static bool          s_savedOn[WLED_DEV_COUNT];
+static uint8_t       s_savedBri[WLED_DEV_COUNT];
+
+void wledLightsSleep(bool sleeping) {
+    s_sleepWanted = sleeping;
+    // Conecta solo si hay algo que hacer: apagar al dormir, o reponer lo que se apagó. Despertar sin
+    // haber apagado nada (p. ej. reposo automático con WLED_SLEEP_LIGHTS_AUTO=0) NO levanta el WiFi.
+    if (sleeping || s_sleepApplied) wledWifiRequest();
+}
 
 static volatile WledWifiState s_wifiState   = WLED_WIFI_NOCREDS;
 static volatile bool          s_credsChanged = false;
@@ -40,7 +112,7 @@ static WledNet           s_nets[WLED_SCAN_MAX];
 static int               s_netCount = 0;
 static SemaphoreHandle_t s_netMux   = NULL;
 
-void     wledScanRequest() { s_scanReq = true; }
+void     wledScanRequest() { s_scanReq = true; wledWifiRequest(); }
 bool     wledScanBusy()    { return s_scanBusy || s_scanReq; }
 uint32_t wledScanSeq()     { return s_scanSeq; }
 int      wledScanError()   { return s_scanErr; }
@@ -115,6 +187,136 @@ static bool fetchState(WledDev dev) {
     st.ps    = pPs ? (int16_t)atoi(pPs + 5) : (int16_t)-1;
     st.valid = true;
     return true;
+}
+
+// POST /json/state con on/bri (2026-10-12 15:26). "tt":1 = transición de 100 ms para que el
+// arrastre del slider se vea ágil. El S2 (195) tiene poca RAM: cuerpo mínimo.
+static bool sendBrightness(WledDev dev, uint8_t bri, uint8_t tt = 1) {
+    char url[48];
+    char body[48];
+    snprintf(url, sizeof(url), "http://%s/json/state", kDevIp[dev]);
+    if (bri == 0) snprintf(body, sizeof(body), "{\"on\":false,\"tt\":%u}", (unsigned)tt);
+    else          snprintf(body, sizeof(body), "{\"on\":true,\"bri\":%u,\"tt\":%u}", (unsigned)bri, (unsigned)tt);
+
+    HTTPClient http;
+    http.setConnectTimeout(WLED_HTTP_TIMEOUT_MS);
+    http.setTimeout(WLED_HTTP_TIMEOUT_MS);
+    if (!http.begin(url)) { log_w("[WLED] %s: begin() falló", kDevName[dev]); return false; }
+    http.addHeader("Content-Type", "application/json");
+    int code = http.POST((uint8_t*)body, strlen(body));
+    http.end();
+    if (code != 200) {
+        log_w("[WLED] %s: POST brillo HTTP %d (%s)", kDevName[dev], code, HTTPClient::errorToString(code).c_str());
+        return false;
+    }
+    WledState& st = s_state[dev];          // estado optimista, el próximo poll lo confirma
+    st.valid = true;
+    st.on    = (bri > 0);
+    if (bri > 0) st.bri = bri;
+    log_i("[WLED] %s brillo -> %u", kDevName[dev], (unsigned)bri);
+    return true;
+}
+
+// GET /presets.json con filtro de ArduinoJson (2026-10-12 16:04): solo se guarda el nombre
+// ("n") y si es playlist; el fichero del 191 pesa ~37 KB y el 195 es un S2 con poca
+// RAM, así que NO se carga entero. Ojo: "n" también aparece en los segmentos, el
+// filtro solo conserva el "n" de primer nivel de cada preset.
+static bool fetchPresets(WledDev dev) {
+    char url[48];
+    snprintf(url, sizeof(url), "http://%s/presets.json", kDevIp[dev]);
+
+    HTTPClient http;
+    http.setConnectTimeout(WLED_HTTP_TIMEOUT_MS);
+    http.setTimeout(WLED_PRESETS_TIMEOUT_MS);
+    if (!http.begin(url)) { log_w("[WLED] %s: presets begin() falló", kDevName[dev]); return false; }
+    int code = http.GET();
+    if (code != 200) {
+        log_w("[WLED] %s: presets HTTP %d (%s)", kDevName[dev], code, HTTPClient::errorToString(code).c_str());
+        http.end();
+        return false;
+    }
+
+    JsonDocument filter;
+    filter["*"]["n"] = true;
+    filter["*"]["playlist"]["ps"] = true;
+    JsonDocument doc;
+    DeserializationError err = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
+    http.end();
+    if (err) {
+        log_w("[WLED] %s: presets JSON inválido (%s)", kDevName[dev], err.c_str());
+        return false;
+    }
+
+    WledPreset tmp[WLED_PRESET_MAX];
+    int cnt = 0;
+    for (JsonPair kv : doc.as<JsonObject>()) {
+        int id = atoi(kv.key().c_str());
+        if (id <= 0 || id > 250 || cnt >= WLED_PRESET_MAX) continue;   // el "0" es un hueco de WLED
+        JsonObject o = kv.value().as<JsonObject>();
+        WledPreset& p = tmp[cnt++];
+        p.id       = (uint8_t)id;
+        p.playlist = o["playlist"].is<JsonObject>();
+        const char* n = o["n"] | "";
+        if (n[0]) strlcpy(p.name, n, sizeof(p.name));
+        else      snprintf(p.name, sizeof(p.name), "Preset %d", id);
+    }
+    for (int a = 1; a < cnt; a++) {                       // ordenar por id (inserción)
+        WledPreset key = tmp[a];
+        int b = a - 1;
+        while (b >= 0 && tmp[b].id > key.id) { tmp[b + 1] = tmp[b]; b--; }
+        tmp[b + 1] = key;
+    }
+
+    if (s_presMux && xSemaphoreTake(s_presMux, portMAX_DELAY) == pdTRUE) {
+        memcpy(s_pres[dev], tmp, sizeof(WledPreset) * (size_t)cnt);
+        s_presCount[dev] = cnt;
+        xSemaphoreGive(s_presMux);
+    }
+    s_presSeq[dev]++;
+    log_i("[WLED] %s: %d preset(s)", kDevName[dev], cnt);
+    return true;
+}
+
+// POST {"ps":N} y relectura inmediata del estado (el preset trae su propio brillo).
+static bool sendPreset(WledDev dev, uint8_t id) {
+    char url[48];
+    char body[24];
+    snprintf(url, sizeof(url), "http://%s/json/state", kDevIp[dev]);
+    snprintf(body, sizeof(body), "{\"ps\":%u}", (unsigned)id);
+
+    HTTPClient http;
+    http.setConnectTimeout(WLED_HTTP_TIMEOUT_MS);
+    http.setTimeout(WLED_HTTP_TIMEOUT_MS);
+    if (!http.begin(url)) { log_w("[WLED] %s: begin() falló", kDevName[dev]); return false; }
+    http.addHeader("Content-Type", "application/json");
+    int code = http.POST((uint8_t*)body, strlen(body));
+    http.end();
+    if (code != 200) {
+        log_w("[WLED] %s: POST preset HTTP %d (%s)", kDevName[dev], code, HTTPClient::errorToString(code).c_str());
+        return false;
+    }
+    log_i("[WLED] %s preset -> %u", kDevName[dev], (unsigned)id);
+    fetchState(dev);                                       // refleja brillo/estado reales en el slider
+    return true;
+}
+
+// Envía las órdenes pendientes (una por dispositivo, la más reciente).
+static void flushCommands() {
+    for (int d = 0; d < WLED_DEV_COUNT; d++) {
+        if ((millis() - s_cmdLast[d]) < WLED_CMD_MIN_MS) continue;
+        int16_t ps = s_cmdPs[d];                     // preset (2026-10-12 16:04): tiene prioridad sobre el brillo
+        if (ps >= 0) {
+            s_cmdLast[d] = millis();
+            sendPreset((WledDev)d, (uint8_t)ps);
+            if (s_cmdPs[d] == ps) s_cmdPs[d] = -1;
+            continue;
+        }
+        int16_t v = s_cmdBri[d];
+        if (v < 0) continue;
+        s_cmdLast[d] = millis();
+        sendBrightness((WledDev)d, (uint8_t)v);
+        if (s_cmdBri[d] == v) s_cmdBri[d] = -1;   // si la UI escribió otro valor mientras tanto, se conserva
+    }
 }
 
 // Espera hasta ms, en pasos de 250 ms, abortando si cambian las credenciales.
@@ -223,6 +425,8 @@ static void wledTask(void*) {
     bool     wifiStarted = false;
     uint32_t lastPoll    = 0;
     bool     polledOnce  = false;
+    bool     credsLoaded = false;   // credenciales en caché: el bucle va a 50 ms, no leer NVS en cada vuelta
+    bool     haveCreds   = false;
 
     for (;;) {
         if (s_scanReq) {                            // barrido pedido desde la pantalla WiFi
@@ -233,9 +437,28 @@ static void wledTask(void*) {
             s_credsChanged = false;
             if (wifiStarted) WiFi.disconnect();
             polledOnce = false;
+            credsLoaded = false;
         }
 
-        if (!loadCreds()) {
+        // WiFi bajo demanda (2026-10-12 16:13): sin nadie operando las luces, el radio queda
+        // DESASOCIADO (sin tráfico ni reintentos). Se reasocia en cuanto hay demanda.
+        if (!wifiWanted()) {
+            if (wifiStarted && s_wifiState != WLED_WIFI_IDLE) {
+                WiFi.setAutoReconnect(false);
+                WiFi.disconnect();
+                log_i("[WLED] WiFi en reposo (nadie opera las luces)");
+            }
+            s_wifiState = WLED_WIFI_IDLE;
+            polledOnce  = false;
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+
+        if (!credsLoaded || !haveCreds) {      // sin credenciales se reintenta cada 500 ms (ver más abajo)
+            haveCreds   = loadCreds();
+            credsLoaded = true;
+        }
+        if (!haveCreds) {
             s_wifiState = WLED_WIFI_NOCREDS;
             vTaskDelay(pdMS_TO_TICKS(500));         // espera a que el usuario las introduzca
             continue;
@@ -246,9 +469,9 @@ static void wledTask(void*) {
             log_i("[WLED] conectando a '%s' (C6 esp-hosted)...", s_ssid);
             if (!wifiStarted) {
                 WiFi.mode(WIFI_STA);                // dispara la inicialización de esp-hosted
-                WiFi.setAutoReconnect(true);
                 wifiStarted = true;
             }
+            WiFi.setAutoReconnect(true);            // tras estar en reposo se había desactivado (2026-10-12 16:13)
             WiFi.begin(s_ssid, s_pass);
 
             uint32_t t0 = millis();
@@ -271,6 +494,41 @@ static void wledTask(void*) {
         }
 
         s_wifiState = WLED_WIFI_CONNECTED;
+        for (int d = 0; d < WLED_DEV_COUNT; d++) {  // presets (2026-10-12 16:04): una vez al conectar y bajo demanda
+            if (s_presReq[d] || !s_presLoaded[d]) {
+                s_presReq[d] = false;
+                fetchPresets((WledDev)d);
+                s_presLoaded[d] = true;             // no reintentar en bucle si falla: la pantalla de presets pide refresco
+                vTaskDelay(pdMS_TO_TICKS(100));
+            }
+        }
+        if (s_sleepWanted != s_sleepApplied) {      // reposo (2026-10-12 16:52): apagar / reponer las luces
+            bool want = s_sleepWanted;
+            for (int d = 0; d < WLED_DEV_COUNT; d++) {
+                if (WiFi.status() != WL_CONNECTED) break;
+                if (want) {
+                    // Estado REAL en este instante (la caché puede ser antigua: alguien pudo
+                    // cambiar la luz desde otro sitio). Solo se repone lo que estaba encendido.
+                    s_savedOn[d] = false;
+                    if (fetchState((WledDev)d)) {
+                        s_savedOn[d]  = s_state[d].on;
+                        s_savedBri[d] = s_state[d].bri;
+                    }
+                    s_cmdBri[d] = -1;                  // órdenes pendientes obsoletas
+                    s_cmdPs[d]  = -1;
+                    if (s_savedOn[d]) sendBrightness((WledDev)d, 0, WLED_SLEEP_FADE_DS);
+                } else if (s_savedOn[d]) {
+                    sendBrightness((WledDev)d, s_savedBri[d] ? s_savedBri[d] : 255, WLED_WAKE_FADE_DS);
+                    s_savedOn[d] = false;
+                }
+                vTaskDelay(pdMS_TO_TICKS(100));
+            }
+            if (WiFi.status() == WL_CONNECTED) {
+                s_sleepApplied = want;
+                log_i("[WLED] reposo: luces %s", want ? "apagadas" : "repuestas");
+            }
+        }
+        flushCommands();                            // control de brillo (2026-10-12 15:26)
         if (!polledOnce || (millis() - lastPoll) >= WLED_POLL_MS) {
             for (int d = 0; d < WLED_DEV_COUNT; d++) {
                 if (WiFi.status() != WL_CONNECTED) break;   // (2026-10-12 15:14) cayó a mitad del bucle: sin 'Host is unreachable'
@@ -285,12 +543,13 @@ static void wledTask(void*) {
             lastPoll   = millis();
             polledOnce = true;
         }
-        vTaskDelay(pdMS_TO_TICKS(250));
+        vTaskDelay(pdMS_TO_TICKS(50));          // 50 ms: las órdenes de slider salen sin esperar 250 ms
     }
 }
 
 void wledInit() {
-    if (!s_netMux) s_netMux = xSemaphoreCreateMutex();
+    if (!s_netMux)  s_netMux  = xSemaphoreCreateMutex();
+    if (!s_presMux) s_presMux = xSemaphoreCreateMutex();
 #if WLED_ENABLE
     xTaskCreatePinnedToCore(wledTask, "WLED", WLED_TASK_STACK, NULL, 1, NULL, 0);
 #else

@@ -49,7 +49,12 @@
   - MINOR = count(HW_STATUS == 2) — sistemas completamente funcionales
   - PATCH = FW_REVISION — contador acumulado de uploads/commits, solo sube
 - **Cuándo subir MINOR:** cambiar un sistema de status=1 a status=2 en config.h (decisión humana)
-- **S3 no tiene este mecanismo** — solo aplica a S2
+- **S3 no tiene este mecanismo** — solo aplica a S2 y al P4 ExPressif
+- **P4 ExPressif (2026-11-14 10:59):** mismo esquema en `MASTER_S3-P4/P4_JC4880P433C/src/config.h` (`FW_REVISION` + `HW_STATUS` de Display/Touch/NeoTrellis/UsbMidi/Kaoss/Bank/Lights/WiFi/Ota)
+  - `pre_build.py` genera `include/fw_version.h` (ignorado por git; NO usa `-D` como el S2 para no recompilar todo en cada build); se consume vía `src/fw_info.h`, solo desde `main.cpp`, `UIBoot.cpp` y `OtaManager.cpp` — **nunca incluirlo desde `config.h`**
+  - `pre_upload.py` sube en cada flash USB; el hook `pre-commit` (local, `.git/hooks/`) sube en cada commit con cambios en el ExPressif
+  - **Un OTA por ElegantOTA NO sube `FW_REVISION`** (no pasa por `pio run -t upload`)
+  - Se muestra en el log de arranque, en el splash y en la pantalla OTA
 - Esta regla es VINCULANTE
 
 **COMPILACIÓN — PROHIBIDO COMPLETAMENTE (2026-05-10 19:30):**

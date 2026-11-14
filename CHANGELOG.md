@@ -7,6 +7,38 @@ Formato: [Keep a Changelog](https://keepachangelog.com/)
 
 ## [Unreleased]
 
+### Sesión 2026-11-14 10:59 — ExPressif: versionado de firmware como el S2 (SIN COMPILAR NI VALIDAR)
+
+**MCU afectada:** solo P4 ExPressif + infraestructura de build. Riesgo BAJO (no cambia el comportamiento en ejecución).
+- `config.h`: bloque `HW_STATUS` (9 componentes) + `FW_REVISION 1` con aviso "no tocar". Versión inicial prevista `0.6.1` (MINOR = 6 componentes en 2).
+- `pre_build.py` (nuevo): calcula `0.{MINOR}.{FW_REVISION}` y escribe `include/fw_version.h` (en `.gitignore`). **Diferencia con el S2:** el S2 inyecta `-DFW_BUILD_ID` en `CCFLAGS`, y como lleva la hora fuerza recompilar todo en cada build; con LVGL en el P4 serían minutos. Solo recompilan `main.cpp`, `UIBoot.cpp` y `OtaManager.cpp` (incluyen `src/fw_info.h`).
+- `pre_upload.py` (nuevo): sube `FW_REVISION` en cada `pio run -t upload` y registra en `### Upload log P4 ExPressif`.
+- `.git/hooks/pre-commit`: generalizado con `bump_project()` (S2 + P4 ExPressif). Local, no versionado.
+- Visible en: log de arranque (`[BOOT] FW_VERSION=… FW_BUILD_ID=…`), splash (`UIBoot`) y pantalla OTA (para confirmar que arrancó el firmware subido).
+- **Limitación:** un OTA por ElegantOTA no pasa por `pio upload`, así que no sube la revisión; solo la sube el hook al commitear.
+- Pendiente: primera compilación (¿el script escribe `include/fw_version.h`?, ¿se ve el texto en splash y OTA?) y geometría de las etiquetas.
+
+### Sesión 2026-11-14 10:41 — ExPressif: OTA por WiFi (copia del S2) + Motif SysEx + pestaña VOICES (SIN VALIDAR EN HARDWARE)
+
+**MCU afectada:** solo P4 ExPressif (`MASTER_S3-P4/P4_JC4880P433C`). S2, S3 y P4 JC1060P470C no se tocan.
+
+**OTA por WiFi (brief `aitec_ota_brief_2026-11-14.md`):**
+- Botón **WIFI OTA** (rojo) en `display/UILights.cpp` → `otaRequestReboot()` → NVS `wifi/otaMode=1` → reinicio en OTA-only.
+- `src/ota/OtaManager.{h,cpp}` (nuevo): portado de `S2/S2_V1/src/OTA/Otamanager.*` sin lo específico del S2 (back-feed RS485, `rs485.begin()`, namespace `ptxx`/`wifiman`). Pantalla OTA en LVGL; bucle bloqueante avanza LVGL por `millis()` (el reloj LVGL es manual en este proyecto); `onOTAProgress` bombea LVGL él mismo porque `handleClient()` bloquea durante la subida.
+- `main.cpp::setup()`: bloque OTA-only al principio; `otaMode` se lee y borra en el acto (`wifiStoreTakeOtaMode`), nunca bucle OTA.
+- `nvs/WifiStore`: `wifiStoreOtaPass`, `wifiStoreSetOtaMode`, `wifiStoreTakeOtaMode`. **Fix:** `wifiStoreClear()` ya no hace `clear()` del namespace (habría borrado `otaPass`/`otaMode`); borra solo `ssid`/`pass`.
+- `neotrellis`: `neotrellisAllOff()` — Core1 pide, Core0 apaga y congela `neotrellisUpdate()` (el seesaw conserva los LEDs tras reiniciar el ESP).
+- `config.h`: `BRIGHTNESS_OTA=60` (%), `OTA_WIFI_TIMEOUT_MS`, `OTA_PROGRESS_MS`, `OTA_LV_TICK_MS`, `COL_OTA`. `platformio.ini`: `ayushsharma82/ElegantOTA@^3.1.7`.
+- Decisiones del usuario: `BRIGHTNESS_OTA=60`; **sin `otaPass`** (ElegantOTA sin autenticación, como el S2 sin clave) — campo en `UIWifiCfg` pendiente para más adelante. No se imprime la clave WiFi en el log (solo SSID).
+- **VALIDADO EN BANCO (2026-11-14, log del usuario):** ciclo completo OK — toque→reinicio OTA-only→IP 192.168.1.54→subida de 1,8 MB en ~9 s→reinicio con el firmware nuevo; ElegantOTA síncrono funciona sobre el C6; sin resets durante la subida.
+- **Flashes azules del panel durante la subida (2026-11-14 11:09):** causa = escrituras/borrados de flash suspenden la caché (`CONFIG_SPI_FLASH_AUTO_SUSPEND` desactivado en el sdkconfig precompilado del core) y el MIPI-DSI (framebuffers en PSRAM HEX 200 MHz) hace underrun. No arreglable desde la app. Mitigación aplicada (sin validar): `onOTAStart` pone el brillo a 0; `onOTAEnd(false)` lo restaura. Además `wifiStoreOtaPass()` usa `isKey()` para quitar el `[E] otaPass NOT_FOUND` del log.
+- **Pendiente validar:** caso sin credenciales/WiFi apagado; geometría del botón y de la pantalla OTA. (Original, ya cubierto salvo lo anterior:) `.bin` cabe en `app0`/`app1` de `default_16MB.csv`; ElegantOTA síncrono sobre el WiFi del C6 (esp-hosted); ciclo completo toque→reinicio→pantalla con IP→subida `http://<ip>/update`→reinicio; WiFi apagado/sin credenciales → vuelve a modo normal; geometría del botón y de la pantalla OTA (primera pasada).
+
+**Motif / pestaña VOICES:**
+- Logic Pro descarta el Bank Select (CC0/CC32) y el SysEx entrante del P4 (capturas MIDI Monitor 2026-11-14): solo reenvía el PC. `sendMotifPartPatch()` (`midi/MIDIOut.cpp`) envía banco+voz por SysEx Multi Part `F0 43 1n 6F 37 pp {00,01,02} dd F7` (MOTIFRACKE2.pdf p.59); requiere Motif en modo **Multi**. Salida del P4 verificada; **Logic aún no reenvía el SysEx** (filtro de entrada / Environment pendiente de revisar). `MOTIF_SYSEX_DEV_N` y `MOTIF_PART_IDX` en `config.h`.
+- Pestaña de sonidos de UIBank: etiqueta por synth (`UIBANK_SON_TAB_LABELS` en `config.h`), "VOICES" solo en Motif.
+
+
 ### Pendientes
 
 | Prioridad | Tarea | Notas |
@@ -49,6 +81,89 @@ Formato: [Keep a Changelog](https://keepachangelog.com/)
 | 🔴 Alta | **P4+S3: ni el P4 ni el S3 detectaban el cierre de Logic Pro — Logic manda faders-a-0 + `0x21` pegados y el `0x21` revertía la desconexión, SIN VALIDAR EN BANCO (2026-08-18 20:28)** | Diagnosticado con capturas MIDI Monitor reales del cierre de Logic (dos veces, mismo patrón exacto): al cerrar, Logic manda el burst de reset (VU + Pitch Wheel a 0 en 10 canales + CC a 0) que sí dispara la heurística de "faders a mínimo" (`DISCONNECT_THRESHOLD=9`/`DISCONNECT_WINDOW_MS`) — pero milisegundos después manda `0x21` (GoOnline) otra vez, y `case 0x21` en ambos firmwares reconectaba de forma incondicional en cuanto el estado no era ya `CONNECTED`, deshaciendo la desconexión que la propia heurística acababa de marcar. Confirmado por descarte: `DEVICE_FAMILY` igual en ambas unidades (0x14, directiva explícita del usuario) no es la causa — la guarda de familia (`device_family != DEVICE_FAMILY`) nunca bloqueaba nada. Fix: nueva firma compuesta "faders-a-0 + 0x21 pegados" = confirmación real de cierre (no reconexión) — `lastFaderDisconnectTime` se marca cuando la heurística dispara `DISCONNECTED`; si el `0x21` siguiente llega dentro de `DISCONNECT_CONFIRM_WINDOW_MS=500ms` desde esa marca, `case 0x21` NO reconecta (solo manda el eco `21 01` que Logic espera siempre). Un `0x21` fuera de esa ventana (reconexión real, sin faders-a-0 precediéndolo) sigue reconectando igual que antes — no se toca el fix de reconexión silenciosa de la sesión 19:30. Ver sesión 2026-08-18 20:28 abajo. Pendiente: cerrar Logic en banco y confirmar `DISCONNECTED` estable en ambas unidades (log `[MCU] 0x21 tras faders-a-0 (firma cierre) — permanece DISCONNECTED`); reabrir Logic y confirmar reconexión normal sin regresión. |
 | 🟡 Media | **S2: OTA WiFi — 1 de 4 unidades sigue sin levantar WiFi tras reinsertar el fix anti back-feed, sospecha de brown-out por sag de 3V3 (HARDWARE), SIN CONFIRMAR CON OSCILOSCOPIO (2026-08-21 20:23)** | Ver sesión 2026-08-21 abajo — el fix de `CHANGELOG_20260413` (neutralizar back-feed RS485 en GPIO8 antes de `WiFi.begin()`) se reinsertó en `OtaManager.cpp::enableForUpload()` tras haberse perdido en la reescritura de mayo. En una de las unidades con WiFi marginal, el log serie muestra reset completo del MCU (USB CDC se desenumera y reenumera, seguido de logs de arranque normal — calibración de Motor) justo al iniciar `WiFi.begin()`, no un simple timeout. Coincide con el segundo escenario anticipado en el brief: sag del riel 3V3 en el pico de consumo RF provocando brown-out. **No es un fallo del fix aplicado** — el back-feed de GPIO8 ya no bloquea, esto es un problema de alimentación/desacoplo distinto. Pendiente (hardware, no tocar por firmware): osciloscopio en 3V3 durante `WiFi.begin()` en esa unidad para confirmar el sag antes de decidir si se añade un bulk cap (220–470µF). Repetir la prueba en las otras 3 unidades problemáticas. |
 | 🔴 Alta | **P4+S3: detección de cierre "silencioso" de Logic Pro (Cmd+Q con USB conectado, sin `0x0F` ni faders-a-0), SIN VALIDAR EN BANCO (2026-08-23 11:04)** | Verificado con MIDI Monitor: al cerrar Logic con el cable USB conectado, ninguna de las dos firmas previas (mensaje `0x0F` explícito, o heurística de faders-a-mínimo de la sesión 2026-08-18 20:28) se dispara de forma fiable. Único patrón común encontrado entre apertura y cierre: Logic blanquea los 8 nombres de canal a la vez en ambos casos (`case 0x12`) — la diferencia es que en apertura llegan nombres reales justo después, y en cierre no llega nada más. Fix: `case 0x12` arma `awaitingCloseConfirm` al detectar blanqueo total de los 8 canales; nueva función `checkLogicCloseSignature()` (llamada cada ciclo en `taskCore0()`) fuerza `DISCONNECTED` (mismo reset que `case 0x0F`) si no llega ningún nombre real dentro de `CLOSE_CONFIRM_WINDOW_MS=4000` desde el blanqueo. Cualquier nombre real recibido, o cualquier otra vía de desconexión ya existente (heurística de faders, `checkUsbLink()`, `case 0x0F`), desarma `awaitingCloseConfirm` para evitar disparos obsoletos. Implementado en paralelo en P4 (`MIDIProcessor.cpp/.h`, `config.h`, `main.cpp`) y S3 (mismos ficheros, `CLOSE_CONFIRM_WINDOW_MS` como `static const` local por no tener el mismo `config.h`). Pendiente: cerrar Logic en banco con USB conectado y confirmar `DISCONNECTED` estable en ambas unidades tras ~4s (log `[MCU] Cierre de Logic confirmado...`); confirmar que abrir un proyecto nuevo (blanqueo + nombres reales) NO dispara una desconexión falsa. |
+
+---
+
+### SESIÓN 2026-10-12 16:52 — ExPressif: el reposo apaga las luces WLED
+
+Reporte: "el botón de dormir no apaga leds". Interpretado como las **luces WLED** (decisión previa: "el reposo del ExPressif apaga las luces", estaba pendiente). Los LEDs del NeoTrellis ya se apagaban en reposo (salvo el latido de L0). **Riesgo: MEDIO-BAJO.** Sin compilar; **sin validar en banco**.
+
+1. **`lights/WledClient.*`:** `wledLightsSleep(bool)`. Al dormir, la tarea (con el WiFi bajo demanda) lee el **estado real**, guarda `on`/`bri` y apaga solo las encendidas con fundido de 2 s; al despertar repone las guardadas (0,8 s) y no enciende las que estaban apagadas. `sendBrightness()` admite fundido (`tt`).
+2. **`main.cpp`:** el bloque de reposo llama a `wledLightsSleep()`. **El reposo automático por inactividad NO apaga las luces por defecto** (`WLED_SLEEP_LIGHTS_AUTO = 0`): el Led Ordenador ilumina el escritorio.
+3. **`config.h`:** `WLED_SLEEP_LIGHTS`, `WLED_SLEEP_LIGHTS_AUTO`, `WLED_SLEEP_FADE_DS`, `WLED_WAKE_FADE_DS`.
+
+**Validar en banco:** dormir con las luces encendidas → se apagan (~4-6 s por la conexión); despertar → vuelven con su brillo; con una apagada de antes, no se enciende al despertar; sin WiFi o sin credenciales no bloquea; y que el reposo automático no las toque.
+
+---
+
+### SESIÓN 2026-10-12 16:27 — ExPressif: el pomo del fader no pisa el texto
+
+Reporte: "el botón del fader pisa el texto de los faders". **Causa:** el pomo mide 46 px (barra 18 + 2×14) y sobresale 23 px por cada extremo, justo sobre el valor (arriba) y el nombre (abajo). **Fix (`UILights.cpp`):** reparto vertical con macros: valor y 50..78, fader y 105..365 (`SL_H`=260, antes 280), nombre y 392; así el pomo llega a y 82 arriba y 388 abajo. Sin compilar; sin validar en banco.
+
+---
+
+### SESIÓN 2026-10-12 16:24 — ExPressif: fader optimista (sin esperar confirmación)
+
+Pedido: "la interface se queda esperando confirmación; es mejor que se quede en el valor marcado, así no se aprecia lag". **Causa:** el slider se resincronizaba con la caché, que seguía con el valor anterior hasta que el POST llegaba al WLED, y saltaba atrás un instante. **Fix:** (1) `wledSetBrightness()` actualiza la caché al pedir el valor (`WledClient.cpp`); (2) `UILights.cpp` no resincroniza el fader durante `UI_HOLD_MS`=3000 ms tras tocarlo. Los presets sí esperan a leer el estado real (no se conoce su brillo de antemano). Sin compilar; sin validar en banco.
+
+---
+
+### SESIÓN 2026-10-12 16:14 — ExPressif: WiFi bajo demanda (solo para operar las luces)
+
+Decisión del usuario: "wifi solo conecta para operar las luces". Motivo: evitar ráfagas de RF del C6 junto al equipo de audio mientras se toca (hipótesis de interferencia, no medida). **Riesgo: MEDIO-BAJO.** Sin compilar; **sin validar en banco**.
+
+1. **`lights/WledClient.*`:** política bajo demanda (`WLED_WIFI_ON_DEMAND`=1, `WLED_WIFI_IDLE_MS`=60 s). `wledWifiRequest()` renueva la demanda; la tarea **no inicia el WiFi** hasta que hay demanda y, sin ella 60 s, hace `WiFi.disconnect()` + `setAutoReconnect(false)` (estado nuevo `WLED_WIFI_IDLE`). Mover un fader, aplicar un preset, pedir presets o barrer redes renuevan la demanda.
+2. **`display/UILights.cpp`:** abrir Lights pide WiFi al instante y la renueva cada 500 ms mientras esté abierta y el equipo no duerma. **`UIWifiCfg`/`UIPresets`:** `IDLE` se muestra como `CONECTANDO...`.
+3. **No** se usa `WiFi.mode(WIFI_OFF)`: el enlace ESP-Hosted queda iniciado y solo se desasocia (más simple, sin reinicializar el C6 en cada uso).
+4. **Consecuencia:** al entrar en Lights hay ~4 s hasta conectar (la UI muestra `CONECTANDO...`); valores movidos antes de conectar se envían al asociar.
+
+**Validar en banco:** que en ExPressif mode no haya tráfico WiFi; entrar en Lights conecta y lee estado/presets; mover un fader antes de conectar; salir de Lights y comprobar `[WLED] WiFi en reposo` a los 60 s; reentrar reconecta; y si se oye ruido con el WiFi desasociado, avisar (siguiente paso: apagar el radio).
+
+---
+
+### SESIÓN 2026-10-12 16:05 — ExPressif: botón PRESETS con lista desplegable (Fase 2)
+
+**MCU afectadas:** solo P4 ExPressif. **Riesgo: MEDIO.** Sin compilar (directiva); **sin validar en banco**. **Dependencia nueva: ArduinoJson 7** (`platformio.ini`).
+
+1. **Inventario de presets** leído de los dos WLED (191: 10 presets; 195: 4 presets + playlist "Int" 6→4→5): ver `docs/EXPRESSIF_WLED.md` §9b.
+2. **`lights/WledClient.*`:** `fetchPresets()` con ArduinoJson y filtro desde el stream (no carga los 37 KB), carga al conectar y bajo demanda; `wledApplyPreset()` (`POST {"ps":N}` + relectura del estado, el preset trae su brillo); API `wledPresets{Request,Seq,Get}`; constantes `WLED_PRESET_MAX`, `WLED_PRESETS_TIMEOUT_MS`.
+3. **`display/UIPresets.{h,cpp}` (nuevo):** lista 2×8 (hasta 16) con REFRESCAR y CERRAR, playlists marcadas.
+4. **`display/UILights.cpp`:** botón **PRESETS ▼** bajo cada fader.
+5. **Por qué no `lv_dropdown`** (verificado en LVGL 9.5.0): selección por toque en bruto contra coordenadas sin transformar, y la lista se reparenta a la pantalla. Se hizo el desplegable con botones + `lv_label` rotado (patrón de la lista de redes WiFi).
+6. Corregido un desbordamiento de 2 px de la fila inferior de botones antes de probarlo.
+
+**Validar en banco:** que la lista cargue (195 y 191), que tocar un preset lo aplique y el fader se actualice con el brillo del preset, la playlist "Int", REFRESCAR, y que abrir la lista no bloquee la UI con el WiFi caído. **Compilar:** la primera vez PlatformIO descargará ArduinoJson.
+
+---
+
+### SESIÓN 2026-10-12 15:54 — ExPressif: acceso a la configuración WiFi discreto
+
+Pedido: "configurar wifi no debe ser tan visible". `UILights.cpp`: el botón grande ámbar "CONFIGURAR WIFI" pasa a ser un **icono `LV_SYMBOL_WIFI` de 48×40**, gris tenue (`COL_TEXT_DIM`), sin relleno, en la esquina superior derecha bajo el estado del WiFi. Sin compilar; sin validar en banco.
+
+---
+
+### SESIÓN 2026-10-12 15:54 — ExPressif: barra de los faders más fina
+
+Pedido: "la parte amarilla es muy ancha". `UILights.cpp`: grosor de la barra 64 → 18 px; pomo de 46 px (`pad` 14 en `LV_PART_KNOB`) y `ext_click_area` 22 para mantener el área táctil. Sin compilar; sin validar en banco.
+
+---
+
+### SESIÓN 2026-10-12 15:53 — ExPressif: sliders de brillo girados 90° (faders verticales)
+
+Pedido del usuario: "necesito los sliders girados 90 grados". `UILights.cpp`: los dos `lv_slider` pasan de horizontales a **verticales en pantalla** (faders lado a lado, valor encima, nombre debajo, máximo arriba). Se consigue con un slider **horizontal nativo** (ancho > alto), sin rotar objetos ni invertir el rango. Botones CONFIGURAR WIFI y VOLVER a la columna derecha; estado del WiFi arriba a la derecha. Sin compilar; **sin validar en banco** (geometría de primera pasada: comprobar que el máximo quede ARRIBA).
+
+---
+
+### SESIÓN 2026-10-12 15:27 — ExPressif: Fase 2 WLED — sliders de brillo (Lamparita y Led Ordenador)
+
+**MCU afectadas:** solo P4 ExPressif. **Riesgo: MEDIO-BAJO.** Sin compilar (directiva); **sin validar en banco** (geometría de primera pasada).
+
+1. **`display/UILights.cpp` (reescrito):** dos `lv_slider` estándar (191 "LAMPARITA", 195 "LED ORDENADOR") con porcentaje (`OFF` en 0), estado del WiFi, CONFIGURAR WIFI y **VOLVER** (se elimina el toque en el fondo para salir, que habría provocado salidas accidentales al mover los sliders). Slider vertical NATIVO + rango invertido; `lv_slider` aplica la transformación al toque (verificado en LVGL 9.5.0, a diferencia de `lv_keyboard`).
+2. **`lights/WledClient.*`:** `wledSetBrightness(dev, bri)` (0 apaga; 1..255 enciende) con "último valor gana" y separación `WLED_CMD_MIN_MS`=120; `POST /json/state` `{"on":..,"bri":..,"tt":1}`; estado optimista en caché. Bucle de la tarea a 50 ms (antes 250) y **credenciales cacheadas** para no leer NVS en cada vuelta.
+3. **`config.h`:** `WLED_CMD_MIN_MS`.
+4. **Decisión de diseño:** mover el slider **enciende** la luz (si no, con la luz apagada el brillo cambiaría sin efecto visible); 0 = apagar.
+
+**Validar en banco:** que los sliders se vean horizontales y con el máximo a la **derecha**; que arrastrar sea fluido y las luces respondan sin saturar al 195; que el slider refleje el estado real; WiFi caído (el slider no debe bloquear la UI); VOLVER.
 
 ---
 

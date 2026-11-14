@@ -249,6 +249,7 @@ static void refresh_status() {
             snprintf(buf, sizeof(buf), "CONECTADO  %s", ip);
             lv_obj_set_style_text_color(s_lbl_stat, lv_color_hex(0x00CC66), 0);
             break;
+        case WLED_WIFI_IDLE:
         case WLED_WIFI_CONNECTING:
             snprintf(buf, sizeof(buf), "CONECTANDO...");
             lv_obj_set_style_text_color(s_lbl_stat, lv_color_hex(COL_ACCENT), 0);

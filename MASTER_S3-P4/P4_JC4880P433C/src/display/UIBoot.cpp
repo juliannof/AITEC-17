@@ -4,6 +4,7 @@
 // Líneas decorativas: verticales en LVGL (x constante) → horizontales en pantalla
 
 #include "UIBoot.h"
+#include "../fw_info.h"
 #include "../config.h"
 #include "lvgl.h"
 #include <LittleFS.h>
@@ -95,6 +96,15 @@ void uiBootCreate(lv_obj_t* parent) {
     lv_obj_set_style_line_color(line_bot, lv_color_hex(COL_ACCENT), 0);
     lv_obj_set_style_line_width(line_bot, 1, 0);
     lv_obj_set_style_line_opa(line_bot, LV_OPA_40, 0);
+
+    // ── Versión FW (2026-11-14 10:59) — parte baja, centrada, gris tenue ─────────────
+    // Centro LVGL = (240,400). Quiero screen_y≈400 → LVGL_x = 479-400 = 79 → offset x = 79-240 = -161.
+    lv_obj_t* lbl_fw = lv_label_create(s_boot_root);
+    lv_label_set_text_fmt(lbl_fw, "FW %s   %s", FW_VERSION, FW_BUILD_ID);
+    lv_obj_set_style_text_color(lbl_fw, lv_color_hex(COL_TEXT_DIM), 0);
+    lv_obj_set_style_text_font(lbl_fw, &lv_font_montserrat_16, 0);
+    lv_obj_align(lbl_fw, LV_ALIGN_CENTER, -161, 0);
+    rot_label(lbl_fw);
 
     s_boot_time = millis();
 }

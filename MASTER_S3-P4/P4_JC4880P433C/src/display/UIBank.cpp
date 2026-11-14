@@ -160,6 +160,9 @@ struct SynthSoundDesc {
     bool    slowSend;     // true = CC0→delay→CC32→delay→PC en vez de ráfaga junta
                            // (MOTIF-RACK — cadena MIDI THRU larga en el UMC1820,
                            // diagnóstico 2026-07-12, ver UIBANK_SLOW_SEND_MS)
+    // Selección de banco+voz por SysEx en lugar de CC0/CC32/PC (2026-11-14 10:08).
+    // nullptr = camino normal. MOTIF: Logic descarta CC0/CC32 → sendMotifPartPatch.
+    void (*sysexPatch)(uint8_t msb, uint8_t lsb, uint8_t pc) = nullptr;
 };
 
 static const SynthSoundDesc kSynthDesc[NUM_SYNTHS] = {
@@ -168,7 +171,7 @@ static const SynthSoundDesc kSynthDesc[NUM_SYNTHS] = {
     /* TG55   */ { kTG55Banks, 1, nullptr, 0, tg55ProgName, nullptr, nullptr, 64, 128, true, false },
     /* D110   */ { nullptr, 0, nullptr, 0, nullptr, nullptr, nullptr, 128, 128, false, false },
     /* WAVE   */ { nullptr, 0, nullptr, 0, nullptr, nullptr, nullptr, 128, 128, false, false },
-    /* MOTIF  */ { kMotifBanks, 8, nullptr, 0, motifProgName, nullptr, nullptr, 128, 128, false, true },
+    /* MOTIF  */ { kMotifBanks, 8, nullptr, 0, motifProgName, nullptr, nullptr, 128, 128, false, true, sendMotifPartPatch },
 };
 static const SynthSoundDesc& activeDesc() { return kSynthDesc[(int)g_currentSynth]; }
 
@@ -177,7 +180,9 @@ static const SynthSoundDesc& activeDesc() { return kSynthDesc[(int)g_currentSynt
 // slowSend (MOTIF, retardo entre mensajes — ver SynthSoundDesc).
 static void sendPatchSelect(uint8_t msb, uint8_t lsb, uint8_t pc) {
     uint8_t ch = g_midiChannel;
-    if (activeDesc().noBankSelect) {
+    if (activeDesc().sysexPatch) {
+        activeDesc().sysexPatch(msb, lsb, pc);   // MOTIF: SysEx Multi Part (2026-11-14 10:08)
+    } else if (activeDesc().noBankSelect) {
         sendPC(ch, pc);
     } else if (activeDesc().slowSend) {
         sendCC(ch, 0, msb);
@@ -188,6 +193,14 @@ static void sendPatchSelect(uint8_t msb, uint8_t lsb, uint8_t pc) {
     } else {
         sendBankPC(ch, msb, lsb, pc);
     }
+}
+
+// Etiqueta de la pestaña de sonidos según el synth activo (2026-11-14 10:08).
+// Tabla en config.h (UIBANK_SON_TAB_LABELS), mismo orden que ExSynth.
+static const char* sonTabText() {
+    static const char* const kLbl[] = { UIBANK_SON_TAB_LABELS };
+    uint8_t i = (uint8_t)g_currentSynth;
+    return (i < sizeof(kLbl) / sizeof(kLbl[0])) ? kLbl[i] : "SON";
 }
 
 // ── Helper rotación (mismo que UIKaoss) ──────────────────────────────────
@@ -801,7 +814,7 @@ void uiBankCreate(lv_obj_t* parent) {
     dark_bg(s_tabview);
 
     s_tab_fav  = lv_tabview_add_tab(s_tabview, "FAV");
-    s_tab_son  = lv_tabview_add_tab(s_tabview, "SON");
+    s_tab_son  = lv_tabview_add_tab(s_tabview, sonTabText());
     s_tab_perf = lv_tabview_add_tab(s_tabview, "PERF");
     s_son.tabRef  = s_tab_son;
     s_perf.tabRef = s_tab_perf;
@@ -942,6 +955,11 @@ void uiBankSynthChanged() {
     syncBankSelToSynth();
     if (s_lbl_synth) lv_label_set_text(s_lbl_synth, synthLabelText());
     if (s_box_synth) lv_obj_set_style_bg_color(s_box_synth, lv_color_hex(synthColorHex()), 0);
+    if (s_tabview) {   // etiqueta pestaña sonidos por synth (2026-11-14 10:08): botón índice 1 de la tabbar
+        lv_obj_t* tbtn = lv_obj_get_child(lv_tabview_get_tab_bar(s_tabview), 1);
+        lv_obj_t* tlbl = tbtn ? lv_obj_get_child(tbtn, 0) : NULL;
+        if (tlbl) lv_label_set_text(tlbl, sonTabText());
+    }
     if (!s_open) return;
 
     if (s_son.built) {

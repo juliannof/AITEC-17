@@ -430,8 +430,33 @@ for (uint8_t pin : safePins) {
 
 ---
 
+## 8. OTA EN EL EXPRESSIF (P4_JC4880P433C) — (2026-11-14 10:41)
+
+> Copia estricta del OTA del S2 (sección 3 y 4). Solo cambia lo que obliga el hardware del P4. **Sin validar en hardware.**
+
+**Flujo:** pantalla LIGHTS → botón **WIFI OTA** (rojo, sin confirmación) → `otaRequestReboot()` (cierra UI, brillo 0, LEDs NeoTrellis fuera, NVS `wifi/otaMode=1`, `ESP.restart()`) → `setup()` lee y **borra** `otaMode` → solo display + `OtaManager::enableForUpload(true)` → pantalla OTA con último octeto de la IP → subida desde `http://<ip>/update` → ElegantOTA reinicia con el firmware nuevo. Si el WiFi falla o no hay credenciales, reinicia en modo normal.
+
+| S2 | P4 | Motivo |
+|---|---|---|
+| NVS `ptxx`: `wifiSsid`/`wifiPass`/`otaPass` | NVS `wifi` (`nvs/WifiStore`): `ssid`, `pass` + `otaPass` + `otaMode` | El P4 ya guarda ahí las credenciales |
+| Bloque anti back-feed RS485, `rs485.begin()` al fallar | No se porta | Específico del S2 |
+| Pantalla con LovyanGFX | LVGL, labels rotados 90° | El P4 solo pinta por LVGL |
+| Bucle `handleClient` + `ElegantOTA.loop` | Igual + avance manual de LVGL por `millis()` (+`delay(1)`) | El reloj LVGL es manual |
+| Progreso dibujado directo | `onOTAProgress` actualiza el label y fuerza `lv_refr_now` | `handleClient` bloquea durante la subida |
+| `BRIGHTNESS_OTA=50` (escala S2) | `BRIGHTNESS_OTA=60` (%) en `config.h` | `displaySetBrightness` usa % |
+| Log con SSID/PASS/OTA | Solo SSID | No imprimir claves |
+
+**`otaPass`:** sin clave en NVS, ElegantOTA queda **sin autenticación** (igual que el S2). No hay vía de entrada en el P4 todavía (pendiente: campo en `UIWifiCfg`). `wifiStoreClear()` ya no toca `otaPass`/`otaMode`.
+
+**Archivos:** `src/ota/OtaManager.{h,cpp}`, `src/nvs/WifiStore.*`, `src/neotrellis/NeoTrellis.*` (`neotrellisAllOff`), `src/display/UILights.cpp`, `src/main.cpp`, `src/config.h` (`BRIGHTNESS_OTA`, `OTA_*`, `COL_OTA`), `platformio.ini` (ElegantOTA 3.1.7). Particiones `default_16MB.csv` sin cambios.
+
+**Validar:** `.bin` cabe en `app0`/`app1`; ElegantOTA síncrono sobre el C6 (esp-hosted); ciclo completo; sin credenciales/WiFi apagado → vuelta a modo normal; `otaMode` no deja bucle.
+
+---
+
 ## Últimas Actualizaciones
 
+- **(2026-11-14 10:41)** Sección 8: OTA en el ExPressif (P4_JC4880P433C), copia del S2, sin validar en hardware.
 - **(2026-08-13)** Nueva vía de activación: clic del encoder sin Logic conectado (splash) activa OTA directo (`ButtonManager::setOtaCallback` → `_satWiFiOta()`), sin pasar por el menú SAT. El ítem "Activar OTA" del SAT sigue funcionando igual, misma función. Detalle: `CHANGELOG.md` sesión 2026-08-13.
 - **(2026-05-16)** Creado WIFI.md como documento exhaustivo, trasladado contenido de CLAUDE.md
 - **(2026-05-26)** Renombrado WIFI.md → WIFI-OTA.md (nombre más descriptivo)

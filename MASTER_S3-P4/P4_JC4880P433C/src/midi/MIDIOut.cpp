@@ -76,3 +76,18 @@ void sendTritonMode(uint8_t ch, bool programMode) {
     uint8_t msg[8]   = {0xF0, KORG_ID, (uint8_t)(0x30 | chNibble), TRITON_MODEL_ID, 0x4E, 0x00, mode, 0xF7};
     sendSysEx(msg, 8);
 }
+
+// SysEx Parameter Change Multi Part del MOTIF-RACK (MOTIFRACKE2.pdf p.59, Table 8-2)
+// (2026-11-14 10:08): F0 43 1n 6F 37 pp aa dd F7 — aa: 00=Bank MSB, 01=Bank LSB,
+// 02=Program (0-based). 9 bytes, sin checksum. Orden MSB→LSB→Program con pausa
+// UIBANK_SLOW_SEND_MS (cadena MIDI larga, ver SynthSoundDesc.slowSend).
+void sendMotifPartPatch(uint8_t msb, uint8_t lsb, uint8_t pc) {
+    const uint8_t addr[3] = {0x00, 0x01, 0x02};
+    const uint8_t data[3] = {(uint8_t)(msb & 0x7F), (uint8_t)(lsb & 0x7F), (uint8_t)(pc & 0x7F)};
+    for (uint8_t i = 0; i < 3; i++) {
+        uint8_t msg[9] = {0xF0, 0x43, (uint8_t)(0x10 | (MOTIF_SYSEX_DEV_N & 0x0F)), 0x6F,
+                          0x37, MOTIF_PART_IDX, addr[i], data[i], 0xF7};
+        sendSysEx(msg, 9);
+        if (i < 2) vTaskDelay(pdMS_TO_TICKS(UIBANK_SLOW_SEND_MS));
+    }
+}
