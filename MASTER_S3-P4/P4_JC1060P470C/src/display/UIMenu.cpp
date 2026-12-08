@@ -116,7 +116,8 @@ static void elev_refresh_cb(lv_timer_t* t) {
     if (!s_elev_status_lbl) return;
 
     const char* statusStr = "Sin calibrar";
-    if      (elevatorIsError())       statusStr = "ERROR";
+    if      (!ELEVATOR_HW_PRESENT)    statusStr = "Sin hardware";   // (2026-11-29 12:44)
+    else if (elevatorIsError())       statusStr = "ERROR";
     else if (elevatorIsHoming())      statusStr = "Homing...";
     else if (elevatorIsCalibrated())  statusStr = "Calibrado";
     lv_label_set_text(s_elev_status_lbl, statusStr);

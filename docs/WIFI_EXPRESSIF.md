@@ -2,7 +2,8 @@
 
 > **Estado (2026-10-12 15:16):** capa WiFi **validada en banco** con el log del usuario: asociación
 > a la red de casa, lectura del estado de los dos WLED, credenciales por pantalla en NVS y barrido de
-> redes. El **control de luces (Fase 2)** está **sin implementar**; ver [EXPRESSIF_WLED.md](EXPRESSIF_WLED.md).
+> redes. El **control de luces (Fase 2)** está **parcial y sin validar a fondo** (brillo y presets, ver §7b y §7c); ver [EXPRESSIF_WLED.md](EXPRESSIF_WLED.md).
+> **Revisado el 2026-12-06 10:12:** el ExPressif es un proyecto activo con el hardware terminado; el OTA por WiFi ya existe (ver `WIFI-OTA.md`).
 > Proyecto: `MASTER_S3-P4/P4_JC4880P433C/` (ExPressif). No afecta a S2, S3 ni P4_JC1060P470C.
 
 ---
@@ -14,8 +15,9 @@ conectado por **SDIO** y gestionado con **ESP-Hosted**. El ExPressif, que hasta 
 USB-MIDI y NeoTrellis, pasa a poder hablar con cualquier dispositivo de la red local:
 
 - **Hoy (validado):** leer el estado de los dos WLED de casa.
-- **Siguiente (Fase 2, pendiente):** controlarlos (on/off, brillo, presets, color) y apagarlos al dormir.
-- **Ideas, no planificadas:** OTA del firmware, hora por NTP, otros dispositivos HTTP/UDP de la red.
+- **Fase 2 (parcial, sin validar a fondo):** controlarlos (brillo y presets hechos; color y efecto pendientes) y apagarlos al dormir.
+- **OTA del firmware (2026-11-14):** ya implementado (botón WIFI OTA en Lights, flag NVS `otaMode`); ver `WIFI-OTA.md`.
+- **Ideas, no planificadas:** hora por NTP, otros dispositivos HTTP/UDP de la red.
 
 ## 2. Hardware
 

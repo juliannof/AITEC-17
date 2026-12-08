@@ -1,8 +1,8 @@
 // src/display/Display.cpp
 #include "Display.h"
 #include "../config.h"
+#include <Arduino.h>
 #include "driver/gpio.h"
-#include "driver/ledc.h"
 #include "driver/i2c_master.h"
 #include "esp_ldo_regulator.h"
 #include "esp_lcd_panel_io.h"
@@ -15,7 +15,6 @@
 // Resolución y pines: fuente única en config.h (JD9165 1024×600) (2026-06-09)
 #define LCD_H_RES           P4_W
 #define LCD_V_RES           P4_H
-#define LCD_LEDC_CHANNEL    LEDC_CHANNEL_0
 #define MIPI_DSI_PHY_LDO_CHAN   3
 #define MIPI_DSI_PHY_LDO_MV     2500
 
@@ -29,32 +28,21 @@ lv_obj_t* displayGetRoot()        { return s_root; }
 lv_obj_t* displayGetContentArea() { return s_content_area; }
 
 
+// Backlight con la API LEDC del core Arduino (5 kHz, 10 bits) (2026-11-29 12:41):
+// el core reparte los canales. Antes se fijaba LEDC_CHANNEL_0 con la API de IDF y
+// el analogWrite() del elevador cogía el mismo canal → al parar el motor se
+// apagaba la pantalla.
 static void backlight_init() {
-    const ledc_timer_config_t timer_cfg = {
-        .speed_mode      = LEDC_LOW_SPEED_MODE,
-        .duty_resolution = LEDC_TIMER_10_BIT,
-        .timer_num       = LEDC_TIMER_1,
-        .freq_hz         = 5000,
-        .clk_cfg         = LEDC_AUTO_CLK
-    };
-    const ledc_channel_config_t channel_cfg = {
-        .gpio_num   = LCD_BL_PIN,
-        .speed_mode = LEDC_LOW_SPEED_MODE,
-        .channel    = LCD_LEDC_CHANNEL,
-        .intr_type  = LEDC_INTR_DISABLE,
-        .timer_sel  = LEDC_TIMER_1,
-        .duty       = 0,
-        .hpoint     = 0
-    };
-    ledc_timer_config(&timer_cfg);
-    ledc_channel_config(&channel_cfg);
+    if (!ledcAttach(LCD_BL_PIN, 5000, 10)) {
+        log_e("[Display] ledcAttach backlight FALLO");
+        return;
+    }
+    ledcWrite(LCD_BL_PIN, 0);
 }
 
 void displaySetBrightness(uint8_t percent) {
     if (percent > 100) percent = 100;
-    uint32_t duty = (1023 * percent) / 100;
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, LCD_LEDC_CHANNEL, duty);
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, LCD_LEDC_CHANNEL);
+    ledcWrite(LCD_BL_PIN, (1023 * percent) / 100);
 }
 
 static void init_mipi_dsi_power() {

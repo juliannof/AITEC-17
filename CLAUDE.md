@@ -75,12 +75,12 @@
   - `S2/S2_V1/src/config.h` — configuración S2
   - `MASTER_S3-P4/S3/iMakie-ESP32_S3_EXTENDER/src/config.h` — configuración S3
   - `MASTER_S3-P4/P4_JC1060P470C/src/config.h` — configuración P4 (placa JC1060P470C, activa)
-  - `MASTER_S3-P4/P4_JC4880P433C/src/config.h` — configuración P4 (placa JC4880P433C, proyecto futuro independiente — NO modificar)
+  - `MASTER_S3-P4/P4_JC4880P433C/src/config.h` — configuración P4 ExPressif (placa JC4880P433C, 480×800; **proyecto activo e independiente**, hardware terminado — sus cambios no afectan a S2, S3 ni P4_JC1060P470C) (2026-12-06 10:12)
 - **NUNCA asumir valores** — verificar config.h ANTES de hacer cambios
 - **NUM_SLAVES y pines GPIO están SIEMPRE en config.h**, no en memoria u otro lado
 - **Ejemplo actual (2026-05-16):**
   - S3: `NUM_SLAVES = 1` (controla 1 esclavo en bus B) ← correcto
-  - P4: `NUM_SLAVES = 9` (controla 9 esclavos en bus A) ← correcto
+  - P4: `NUM_SLAVES = 6` hoy en `config.h` (objetivo: 9 esclavos en bus A; verificar siempre el valor real) (2026-12-06 10:37, antes decía 9)
 - **Si cambias config.h, el cambio afecta compilación y comportamiento en hardware**
 - Esta regla es VINCULANTE — config.h resuelve ambigüedades de arquitectura
 
@@ -399,7 +399,7 @@ ESP32-S3  ←→  RS485 bus B  ←→  8× ESP32-S2 (PTxx Track)
 /AITEC/
 ├── MASTER_S3-P4/
 │   ├── P4_JC1060P470C/                ← Master MCU (ESP32-P4, placa activa)
-│   ├── P4_JC4880P433C/                ← Master MCU (ESP32-P4, placa legado)
+│   ├── P4_JC4880P433C/                ← ExPressif (ESP32-P4, controlador MIDI de performance; activo, hardware terminado)
 │   ├── S3/iMakie-ESP32_S3_EXTENDER/   ← Extender (ESP32-S3)
 ├── S2/S2_V1/                          ← Slaves (ESP32-S2 ×17)
 ├── C3_PowerRelay/                     ← Proyecto separado (power control)
@@ -417,14 +417,17 @@ ESP32-S3  ←→  RS485 bus B  ←→  8× ESP32-S2 (PTxx Track)
 │   ├── SAT.md                        ← Sistema Auto-Test, navegación, integración (2026-05-16)
 │   ├── MIDI.md                       ← Protocolo Mackie MCU completo: handshake, faders, VU, botones (2026-05-18)
 │   ├── Transport.md                  ← Control transport RW/FF/STOP/PLAY/REC, MIDI (2026-05-16)
-│   ├── DISPLAY_P4.md                 ← ST7701S MIPI-DSI 480×800, LVGL v9 (2026-05-16)
+│   ├── DISPLAY_P4.md                 ← Display del ExPressif: ST7701S MIPI-DSI 480×800, LVGL v9 (2026-05-16)
+│   ├── DISPLAY_P4_MASTER.md          ← Display del master MCU: JD9165 MIPI-DSI 1024×600 landscape nativo, backlight, páginas UI, elevador (2026-12-06 10:37)
 │   ├── TOUCH.md                      ← GT911 capacitivo I2C, calibración (2026-05-16)
 │   ├── NEOTRELLLIS.md                ← 2× seesaw 4×4 RGB, I2C (2026-05-16)
 │   ├── RS485_P4.md                   ← Bus A pines pendientes confirmar, 9 slaves (2026-06-11)
 │   ├── HILO.md                       ← Modo Hilo del ExPressif: modelo (pitch bend relativo, presión→2 CC, LFO opcional), arquitectura, pendientes (2026-11-14 12:55)
 │   ├── S3LINK.md                     ← Enlace serie S3↔P4 (Serial2): datos de canal + heartbeat (2026-08-16)
 │   ├── EXPRESSIF_WLED.md             ← Control WLED por WiFi desde ExPressif: plan en 2 fases, Fase 1 validada (2026-10-12 15:17)
-│   └── WIFI_EXPRESSIF.md             ← WiFi del ExPressif (P4+C6 esp-hosted): arquitectura, API, UI, trampas, diagnóstico (2026-10-12 15:17)
+│   ├── WIFI_EXPRESSIF.md             ← WiFi del ExPressif (P4+C6 esp-hosted): arquitectura, API, UI, trampas, diagnóstico (2026-10-12 15:17)
+│   ├── BUG_VU_P4.md                  ← Análisis del bug de VU en el P4 master
+│   └── Korg_Triton / Roland_JV-2080 / Yamaha_MOTIF-RACK / Yamaha_TG55 (*.md) ← Datos verificados de patches por instrumento, usados por el Banco del ExPressif (2026-12-06 10:12)
 ├── CHANGELOG.md                       ← Historial de cambios
 ├── README.md                          ← Intro repo
 └── platformio.ini                     ← Índice de subproyectos
@@ -449,7 +452,8 @@ ESP32-S3  ←→  RS485 bus B  ←→  8× ESP32-S2 (PTxx Track)
 - **Transport.md** — Controles transport (S3), MIDI notas, handshake Mackie, bidireccional
 
 **Subsistemas P4 (Master MCU):**
-- **DISPLAY_P4.md** — ST7701S MIPI-DSI 480×800, LVGL v9, portrait/landscape
+- **DISPLAY_P4.md** — Display del ExPressif: ST7701S MIPI-DSI 480×800, LVGL v9, portrait/landscape
+- **DISPLAY_P4_MASTER.md** — Display del master MCU: JD9165 1024×600 landscape nativo (2026-12-06 10:37)
 - **TOUCH.md** — GT911 capacitivo I2C, calibración, LVGL integration
 - **NEOTRELLLIS.md** — 2× seesaw 4×4 RGB, I2C control
 - **RS485_P4.md** — Bus A pines (pendientes confirmar esquemático), timing vs Bus B
@@ -458,7 +462,7 @@ ESP32-S3  ←→  RS485 bus B  ←→  8× ESP32-S2 (PTxx Track)
 - **S3LINK.md** — UART punto a punto (Serial2, independiente de RS485): S3 reenvía nombre/REC/MUTE/SOLO/SELECT/VU de sus 8 canales al P4; P4 envía heartbeat y detecta al S3 desconectado (2026-08-16)
 
 **Iluminación (ExPressif):**
-- **EXPRESSIF_WLED.md** — Plan para controlar los WLED (191 principal, 195 workstation) por WiFi vía C6; selector Todas/Principal/Workstation; reposo apaga luces. **Sin implementar** (2026-10-11 19:59)
+- **EXPRESSIF_WLED.md** — Control de los WLED (191 principal, 195 workstation) por WiFi vía C6; selector Todas/Principal/Workstation; reposo apaga luces. **Fase 1 validada en banco; Fase 2 parcial (brillo y presets), sin validar a fondo** (2026-10-12 16:14)
 - **WIFI_EXPRESSIF.md** — Capa WiFi del ExPressif validada en banco: hardware (C6/SDIO), tarea WLED en Core0, barrido, credenciales en NVS, pantalla de configuración, lecciones aprendidas y diagnóstico (2026-10-12 15:17)
 
 **Directivas:**
@@ -471,7 +475,7 @@ ESP32-S3  ←→  RS485 bus B  ←→  8× ESP32-S2 (PTxx Track)
 | Directorio | MCU | Rol | Compilar |
 |---|---|---|---|
 | `MASTER_S3-P4/P4_JC1060P470C/` | ESP32-P4 | Master MCU (placa JC1060P470C, **activo**) — USB-MIDI + RS485 bus A | `cd MASTER_S3-P4/P4_JC1060P470C && pio run` |
-| `MASTER_S3-P4/P4_JC4880P433C/` | ESP32-P4 | Master MCU (placa JC4880P433C, legado → proyecto propio) | `cd MASTER_S3-P4/P4_JC4880P433C && pio run` |
+| `MASTER_S3-P4/P4_JC4880P433C/` | ESP32-P4 | ExPressif — controlador MIDI de performance (placa JC4880P433C, **activo**, hardware terminado; no es un master RS485) | `cd MASTER_S3-P4/P4_JC4880P433C && pio run` |
 | `MASTER_S3-P4/S3/iMakie-ESP32_S3_EXTENDER/` | ESP32-S3 | Extender — RS485 bus B (8 slaves) | `cd MASTER_S3-P4/S3/iMakie-ESP32_S3_EXTENDER && pio run` |
 | `S2/S2_V1/` | ESP32-S2 | Slave — 1 canal físico completo | `cd S2/S2_V1 && pio run` |
 
@@ -614,29 +618,30 @@ loop() {
 | Placa | GUITION JC1060P470C-I-W-Y |
 | Display | 7", 1024×600 landscape nativo, driver JD9165 MIPI-DSI |
 | Touch | GT911, I2C SDA=GPIO7 / SCL=GPIO8 |
-| RS485 | TX=GPIO43, RX=GPIO44, DE=GPIO42 |
+| RS485 (bus A) | TX=GPIO3, RX=GPIO4, EN=GPIO5 (`config.h`, revisado 2026-12-06 10:37; antes decía 43/44/42). **Sin validar en banco**: el enable no conmuta el transceptor (ver `docs/RS485_P4.md`) |
 | S3LINK (enlace serie a S3, Serial2) | TX=GPIO1, RX=GPIO2, 115200 baud (ver docs/S3LINK.md) |
 | Backlight | GPIO23 |
 | LCD_RST | GPIO27 |
 | USB flash | USB-OTG (`/dev/cu.usbmodem`) |
 
-**Subproyecto ELIMINADO del desarrollo activo: `P4_JC4880P433C/`**
-- **NO tocar. NO referenciar.** Será una nueva interfaz independiente con NeoTrellis y pantalla 480×800 ST7701S portrait.
-- Cualquier cambio P4 va en `P4_JC1060P470C/` únicamente.
+**Subproyecto independiente y ACTIVO: `P4_JC4880P433C/` (ExPressif) (2026-12-06 10:12)**
+- Es el **ExPressif**: controlador MIDI de performance (Hilo, Kaos, Lights, Banco) con NeoTrellis y pantalla 480×800 ST7701S portrait rotada a landscape por LVGL. **Hardware terminado** (decisión del usuario, 2026-12-06).
+- Es un producto distinto del master MCU: no usa RS485 ni habla con S2/S3. Su documentación vive en `MASTER_S3-P4/P4_JC4880P433C/README.md`, `docs/HILO.md`, `docs/WIFI_EXPRESSIF.md`, `docs/EXPRESSIF_WLED.md` y `docs/NEOTRELLLIS.md` §7.
+- Los cambios del master MCU (RS485 bus A, S3LINK, Mackie) van en `P4_JC1060P470C/`; los del ExPressif, en `P4_JC4880P433C/`. No mezclar.
 
 ---
 
 ## Hardware P4 (master) — 📌 Ver MASTER_S3-P4/P4_JC1060P470C/README.md
 
-**Migración de placa (2026-06-09):** JC4880P433C → JC1060P470C.
-- `P4_JC1060P470C/` — placa activa (display JD9165 1024×600, touch GT911, sin NeoTrellis)
-- `P4_JC4880P433C/` — proyecto separado futuro (NeoTrellis + pantalla propia, no modificar)
+**Migración de placa del master MCU (2026-06-09):** JC4880P433C → JC1060P470C.
+- `P4_JC1060P470C/` — placa activa del master MCU (display JD9165 1024×600, touch GT911, sin NeoTrellis)
+- `P4_JC4880P433C/` — ExPressif, proyecto independiente y activo (NeoTrellis + pantalla 480×800 propia). Ya no es el master MCU, pero **no está abandonado** (2026-12-06 10:12)
 
 **Documentación exhaustiva:**
 → **[MASTER_S3-P4/P4_JC1060P470C/README.md](MASTER_S3-P4/P4_JC1060P470C/README.md)** (pinout, subsistemas diferenciados)
 
 **Subsistemas P4 (documentados por MCU):**
-- **Display P4:** [docs/DISPLAY_P4.md](docs/DISPLAY_P4.md)
+- **Display P4 (master MCU):** [docs/DISPLAY_P4_MASTER.md](docs/DISPLAY_P4_MASTER.md) · **Display ExPressif:** [docs/DISPLAY_P4.md](docs/DISPLAY_P4.md)
 - **Touch:** [docs/TOUCH.md](docs/TOUCH.md)
 - **NeoTrellis:** [docs/NEOTRELLLIS.md](docs/NEOTRELLLIS.md)
 - **RS485 P4:** [docs/RS485_P4.md](docs/RS485_P4.md)

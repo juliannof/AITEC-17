@@ -87,7 +87,7 @@ static const char* const kPrB[128] = {
     "Noiz Bass",     "Super Jup Bs",  "Occitan Bass",  "Hugo Bass",
     "Multi Bass",    "Moist Bass",    "BritelowBass",  "Untamed Bass",
     "Rubber Bass",   "Stereoww Bs",   "Wonder Bass",   "Deep Bass",
-    "Super JX Bs",   "W<RED>-Bass",   "Hi-Ring Bass",  "Euro Bass",
+    "Super JX Bs",   "W<RED>-Bass",   "HI-Ring Bass",  "Euro Bass",
     "SinusoidRave",  "Alternative",   "Acid Line",     "Auto TB-303",
     "Hihat Tekno",   "Velo Tekno 1",  "Raggatronic",   "Blade Racer",
     "S&H Pad",       "Syncrosonix",   "Fooled Again",  "Alive",
@@ -101,14 +101,16 @@ static const char* const kPrB[128] = {
     "Sawteeth",      "Smoothe",       "MG Lead",       "MG Interval",
     "Pulse Lead 1",  "Pulse Lead 2",  "Little Devil",  "Loud SynLead",
     "Analog Lead",   "5th Lead",      "Flute",         "Piccolo",
-    "Pan Pipes",     "Airplaaane",    "Taj Mahal",     "Raya Shaku",
-    "Oboe mf",       "Oboe Express",  "Clarinet mp",   "ClariExpress",
-    "Mitzva Split",  "ChamberWinds",  "ChamberWoods",  "Film Orch",
-    "Sop.Sax mf",    "Alto Sax",      "AltoLead Sax",  "Tenor Sax",
-    "Baritone Sax",  "Take A Tenor",  "Sax Section",   "Bigband Sax",
-    "Harmonica",     "Harmo Blues",   "BluesHarp",     "Hillbillys",
-    "French Bags",   "Majestic Tpt",  "Voluntare",     "2Trumpets",
-    "Tpt Sect",      "Mute TP mod",   "VOX Flute",     "Air Lead",
+    // (2026-12-06 16:16) Corregido: 097 VOX Flute y 098 Air Lead estaban al final (127-128) y
+    // los patches 097-128 quedaban desplazados 2 posiciones. Manual JV-2080_OM.pdf p.177 + Faxback #10454.
+    "VOX Flute",     "Air Lead",      "Pan Pipes",     "Airplaaane",
+    "Taj Mahal",     "Raya Shaku",    "Oboe mf",       "Oboe Express",
+    "Clarinet mp",   "ClariExpress",  "Mitzva Split",  "ChamberWinds",
+    "ChamberWoods",  "Film Orch",     "Sop.Sax mf",    "Alto Sax",
+    "AltoLead Sax",  "Tenor Sax",     "Baritone Sax",  "Take A Tenor",
+    "Sax Section",   "Bigband Sax",   "Harmonica",     "Harmo Blues",
+    "BluesHarp",     "Hillbillys",    "French Bags",   "Majestic Tpt",
+    "Voluntare",     "2Trumpets",     "Tpt Sect",      "Mute TP mod",
 };
 
 // ── PR-C (MSB=0x51, LSB=2) — 128 patches ─────────────────────────────────
@@ -269,7 +271,7 @@ const char* jvPatchName(uint8_t msb, uint8_t lsb, uint8_t pc) {
     if (msb == 0x51) {
         switch (lsb) {
             case 0: return kPrA[pc];
-            case 1: return kPrB[pc];   // nullptr para slots 126-127
+            case 1: return kPrB[pc];   // 128 nombres (corregido 2026-12-06 16:16; antes tenía 2 mal colocados)
             case 2: return kPrC[pc];
             case 3: return kPrD[pc];
             case 4: return kPrE[pc];

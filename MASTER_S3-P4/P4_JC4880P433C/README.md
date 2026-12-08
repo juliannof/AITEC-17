@@ -8,7 +8,23 @@
 
 ## Concepto
 
-Controlador MIDI de performance inspirado en el Korg Kaoss Pad. El área táctil central de 480×480 px mapea coordenadas XY a dos parámetros MIDI continuos (CC). El toque sobre el pad dispara notas en la escala activa.
+Controlador MIDI de performance de AITEC, independiente del master MCU (no usa RS485 ni habla con S2/S3). **Hardware terminado** (2026-12-06 10:12). Tiene tres modos, con ciclo **Hilo → Kaos → Lights → Hilo** (arranca en Hilo; botón táctil MODO o tecla L1 del NeoTrellis):
+
+| Modo | Qué hace | Documento |
+|---|---|---|
+| **Hilo** (por defecto) | Hilo táctil estilo Trautonium: pitch bend relativo en X, presión (posición Y) → hasta 2 CC, LFO opcional. **No envía nunca Note On/Off**: las notas las da un teclado externo | [`docs/HILO.md`](../../docs/HILO.md) |
+| **Kaos** | Pad XY estilo Korg Kaoss Pad: la posición X/Y se mapea a dos CC configurables por memoria (20 memorias por synth). Es la UI de botones de referencia | secciones de este README |
+| **Lights** | Control de los WLED de casa por WiFi (brillo, presets) vía el ESP32-C6 de la placa | [`docs/WIFI_EXPRESSIF.md`](../../docs/WIFI_EXPRESSIF.md), [`docs/EXPRESSIF_WLED.md`](../../docs/EXPRESSIF_WLED.md) |
+
+El **Banco** (sonidos, performances y favoritos por instrumento) no es un modo: es una superposición de Hilo y Kaos. Se abre con pulsación larga de SYNTH (L4) o con la casilla Info. No se abre en Lights.
+
+> ⚠️ **Los apartados «Pad XY», «Botones», «NeoTrellis», «MIDI Output» y «Escalas» describen el modo Kaos.** En Hilo cambian el significado de las teclas de preset (seleccionan memorias Hilo) y del botón PRESET (abre el editor de Hilo). Revisado el 2026-12-06 10:12.
+
+**Identidad USB (2026-11-14 12:40):** el dispositivo se anuncia como **«ExPressif V1»** (VID 0x303A, PID `EXPRESSIF_USB_PID = 0x4A01`, serie = MAC del chip). En Logic hay que seleccionarlo como entrada MIDI y **no añadirlo como superficie de control Mackie**: si se registra como Mackie, Logic descarta Bank Select, SysEx y pitch bend. Detalle en `CHANGELOG.md` (2026-11-14).
+
+**Versionado de firmware:** `FW_REVISION` en `src/config.h`, gestionado automáticamente (`pre_upload.py` y hook `pre-commit`). No modificar a mano. Un OTA por ElegantOTA no lo sube. Reglas completas en el `CLAUDE.md` raíz.
+
+**OTA por WiFi:** botón WIFI OTA en la pantalla Lights (flag NVS `otaMode`); ver `docs/WIFI-OTA.md`. Ciclo validado el 2026-11-14.
 
 ---
 
@@ -22,24 +38,25 @@ Controlador MIDI de performance inspirado en el Korg Kaoss Pad. El área táctil
 | Display | IPS 4.3" 480×800 · MIPI-DSI 2-lane · ST7701S |
 | Touch | GT911 capacitivo I2C (GPIO 7/8) |
 | NeoTrellis | 2× seesaw 4×4 RGB (I2C 0x2F/0x2E, GPIO 33/31) |
+| WiFi | ESP32-C6 de la placa (ESP-Hosted por SDIO) |
 | USB | USB-OTG · MIDI Class-Compliant |
 
 ---
 
-## Pantalla — Layout landscape 800×480
+## Pantalla — Layout landscape (modo Kaos)
 
 ```
 ┌─────────┬──────────────────────────────┬─────────┐
-│  HOLD   │                              │  SCALE  │
-│  [OFF]  │       PAD  480×480           │ [MAJOR] │
+│  HOLD   │                              │ PRESET  │
+│  [OFF]  │          PAD XY              │ [X / Y] │
 │─────────│                              │─────────│
-│   TAP   │                              │  PANIC  │
-│         │                              │ ALL OFF │
+│  SYNTH  │                              │  MODO   │
+│ (Info)  │                              │         │
 └─────────┴──────────────────────────────┴─────────┘
-  160px               480px               160px
 ```
 
-> El display físico es portrait (480×800). LVGL lo rota 90° por software — todas las coordenadas de UI son landscape (800×480).
+> Esquema orientativo (sin cotas): las posiciones y tamaños reales están en `UIKaoss.cpp` y `config.h` (`PAD_START_Y`, `PAD_SIZE`, `BTN_W`). **SCALE pasó a PRESET (2026-07-14), PANIC a MODO (2026-10-12) y TAP a SYNTH/Info.** Hilo y Lights reutilizan el mismo kit de botones (`display/UiButtons`: fondo oscuro, sin borde, franja de 4 px).
+> El display físico es portrait (480×800). LVGL lo rota 90° por software — todas las coordenadas de UI son landscape.
 
 ---
 
@@ -66,9 +83,9 @@ El color del texto y de los dots sigue el **sintetizador activo** (`COL_SYNTH_*`
 | Botón | Función | Estado |
 |---|---|---|
 | **HOLD** | Congela XY al soltar — la nota suena hasta nuevo toque | ON / OFF |
-| **TAP** | Tap tempo *(v2)* | — |
+| **SYNTH / Info** *(antes TAP, que nunca se implementó)* | Tap: cicla el sintetizador activo. Pulsación larga (≥600 ms): abre el Banco | Nombre del synth |
 | **PRESET** *(antes SCALE, 2026-07-14)* | Muestra el nombre de los parámetros X/Y de la memoria activa. Al tocarlo abre el editor en pantalla (ver [Sistema de memorias Kaos](#sistema-de-memorias-kaos-parámetros-configurables-2026-07-14)) | Nombre parámetro X / Y |
-| **MODO** (antes PANIC, 2026-10-12 13:22) | Botón de función: alterna los modos **ExPressif ↔ Lights**. En NeoTrellis es L1 | — |
+| **MODO** (antes PANIC, 2026-10-12 13:22) | Botón de función: avanza el modo **Hilo → Kaos → Lights → Hilo** (desde 2026-11-14 11:15; antes solo ExPressif ↔ Lights). En NeoTrellis es L1 | — |
 
 ---
 
@@ -95,12 +112,12 @@ El color del texto y de los dots sigue el **sintetizador activo** (`COL_SYNTH_*`
 
 | Nº físico | Índice interno | Fila | Columna | Función Kaoss actual |
 |---|---|---|---|---|
-| 1 | L0 | 0 | 0 | HOLD |
-| 2 | L1 | 0 | 1 | PANIC |
+| 1 | L0 | 0 | 0 | **Dormir / despertar** (reposo; su LED hace de metrónomo con MIDI Clock) (2026-10-11 19:25, antes HOLD) |
+| 2 | L1 | 0 | 1 | **MODO** (siguiente modo, 2026-10-12; antes PANIC) |
 | 3 | L2 | 0 | 2 | **Brillo +** (2026-07-14, antes SCALE/cicla) |
 | 4 | L3 | 0 | 3 | **Preset 0** (directo) |
 | 5 | L4 | 1 | 0 | SYNTH |
-| 6 | L5 | 1 | 1 | **Metrónomo visual** (2026-07-14, parpadea con MIDI Clock) |
+| 6 | L5 | 1 | 1 | **HOLD** (toggle) (2026-10-11 19:25; antes metrónomo, que pasó a L0) |
 | 7 | L6 | 1 | 2 | **Brillo −** (2026-07-14) |
 | 8 | L7 | 1 | 3 | **Preset 5** (directo) |
 | 9 | L8 | 2 | 0 | Selección directa synth (JV-2080) |
@@ -150,13 +167,15 @@ Panel derecho   (las 16 teclas):  preset = fila × 5 + 1 + columna
 
 | Fila | Panel izquierdo (col 0-3) | Panel derecho (col 4-7) |
 |---|---|---|
-| 0 | **HOLD**(k0) · **PANIC**(k1) · —(k2) · **Preset 0**(k3) | **Preset 1-4** (k0-k3) |
-| 1 | **SYNTH**(k4) · —(k5) · —(k6) · **Preset 5**(k7) | **Preset 6-9** (k0-k3) |
+| 0 | **Reposo**(k0) · **MODO**(k1) · **Brillo +**(k2) · **Preset 0**(k3) | **Preset 1-4** (k0-k3) |
+| 1 | **SYNTH**(k4) · **HOLD**(k5) · **Brillo −**(k6) · **Preset 5**(k7) | **Preset 6-9** (k0-k3) |
 | 2 | **Synth JV-2080**(k8) · **Synth TRITON**(k9) · **Synth TG55**(k10) · **Preset 10**(k11) | **Preset 11-14** (k0-k3) |
 | 3 | **Synth D-110**(k12) · **Synth WAVE**(k13) · **Synth MOTIF**(k14) · **Preset 15**(k15) | **Preset 16-19** (k0-k3) |
 
-- **HOLD** — toggle congelar XY del pad
-- **MODO** (2026-10-12 13:22, antes PANIC) — botón de función: alterna **ExPressif ↔ Lights**. PANIC (reset de ejes a 64/64) **se ha retirado** de la interfaz
+- **HOLD** (L5) — toggle congelar XY del pad
+- **Reposo** (L0) — dormir/despertar: pantalla a 0 y NeoTrellis apagados; también tras `SLEEP_TIMEOUT_MS` (5 min) sin actividad. Detalle en `docs/NEOTRELLLIS.md` §7
+- **MODO** (L1; 2026-10-12 13:22, antes PANIC) — botón de función: avanza **Hilo → Kaos → Lights**. PANIC (reset de ejes a 64/64) **se ha retirado** de la interfaz
+- **Una tecla sin función en la pantalla actual queda con el LED apagado** (2026-11-14 11:28; política en `NeoTrellis.cpp::keyHasFunction()`)
 - **SYNTH** — tap cicla sintetizador activo; long-press ≥600ms abre `UIBank`
 - **L8-L10, L12-L14** — selección directa de sintetizador (sin ciclar), solo activo en modo Kaoss (`g_bankOpen==false`)
 - **L3, L7, L11, L15, R0-R15** — preset directo 0-19 (`g_trellis_setPreset`), tecla se ilumina con el color del **sintetizador activo** (`COL_SYNTH_*`) si es el preset seleccionado — mismo color que las teclas de selección de synth y que la rejilla de dots del pad táctil (2026-07-14)
@@ -173,7 +192,7 @@ SYNTH-tap/preset) quedan **suspendidas** en las teclas reutilizadas.
 
 | Columna | Teclas | Función |
 |---|---|---|
-| **0** (izquierda) | L0, L4, L8, L12 | **Página anterior** (cualquiera de las 4) |
+| **0** (izquierda) | L4, L8, L12 | **Página anterior** (L0 no: con el Banco abierto sigue siendo reposo, `docs/NEOTRELLLIS.md` §7) |
 | **1-3** (panel izq.) | L1-3, L5-7, L9-11, L13-15 | Tríos de selección directa — **lado izquierdo** de cada fila |
 | **4-6** (panel der.) | R0-2, R4-6, R8-10, R12-14 | Tríos de selección directa — **lado derecho** de cada fila |
 | **7** (derecha) | R3, R7, R11, R15 | **Página siguiente** (cualquiera de las 4) |
@@ -207,7 +226,8 @@ en pantalla). El pad envía por `kaoss.getChannel()`, no por la constante
 |---|---|---|
 | CC X (según memoria activa) | 0–127, lineal por posición del pad (izq → der) | Mientras se toca el pad — canal = `kaoss.getChannel()` (del synth activo) |
 | CC Y (según memoria activa) | 0–127, lineal por posición del pad (abajo → arriba) | Mientras se toca el pad — canal = `kaoss.getChannel()` |
-| CC X/Y → 64 | reset a centro | Botón PANIC (táctil o NeoTrellis `k1`) — solo si la memoria activa tiene parámetros configurados (`kaoss.hasPreset()`) |
+| ~~CC X/Y → 64~~ | ~~reset a centro~~ | **Retirado (2026-10-12 13:22):** PANIC ya no existe; la tecla k1 es ahora MODO |
+| Pitch bend + CC de presión | ver `docs/HILO.md` | Solo en modo Hilo |
 
 Ver [Sistema de memorias Kaos](#sistema-de-memorias-kaos-parámetros-configurables-2026-07-14) para el origen de CC X/Y/canal.
 
@@ -313,8 +333,10 @@ sin usar desde el principio (L6) ahora controlan el brillo del backlight:
 
 | Tecla | Función |
 |---|---|
-| **L2** | Brillo −10% (mínimo 10%) |
-| **L6** | Brillo +10% (máximo 100%) |
+| **L2** | Brillo +10% (máximo 100%) |
+| **L6** | Brillo −10% (mínimo 10%) |
+
+> Corregido el 2026-12-06 10:12: este apartado tenía L2/L6 invertidas respecto al código (`NeoTrellis.cpp`: L2 → `g_trellis_brightUp`, L6 → `g_trellis_brightDown`) y a la tabla de teclas de arriba. El brillo también escala los LEDs del NeoTrellis (`docs/NEOTRELLLIS.md` §7.1).
 
 Al pulsar, `displaySetBrightness()` aplica el nuevo valor (`g_displayBrightness`,
 `config.h`, persiste solo en RAM — no en NVS, vuelve a 80% en cada arranque) y
@@ -324,9 +346,11 @@ L2/L6 se iluminan tenues en reposo (`COL_ACCENT`) y brillan al pulsar.
 
 ---
 
-## Metrónomo visual — L5 (2026-07-14)
+## Metrónomo visual — L0 (2026-07-14; movido de L5 a L0 el 2026-10-11 19:25)
 
-L5 (última tecla NeoTrellis sin función) parpadea sincronizado al **MIDI
+> **Corregido el 2026-12-06 10:12:** el metrónomo vive en **L0** (que además duerme/despierta). L5 es ahora HOLD. Donde abajo se lea «L5» como tecla del metrónomo, léase L0.
+
+L0 (antes L5) parpadea sincronizado al **MIDI
 Clock entrante por USB** (24 PPQN, mensajes realtime `0xF8` Clock/`0xFA`
 Start/`0xFB` Continue/`0xFC` Stop) — no hay reloj propio en el firmware, se
 sigue el que manda Logic/el DAW por USB. Confirmado con captura real de MIDI
@@ -396,38 +420,62 @@ El pad abarca **2 octavas** en el eje Y. La raíz es C4 por defecto.
 
 ## Estructura de código
 
-> Árbol no exhaustivo — no incluye `UIBank.cpp`, `TritonPatches.h/cpp`,
-> `JVPatches.h/cpp`, `NeoTrellis.h/cpp`, `FavStore.h/cpp` ni otros módulos
-> previos a esta nota (documentación desactualizada por sesiones anteriores).
-> Añadidos de la sesión 2026-07-14 marcados abajo.
+> Árbol actualizado el 2026-12-06 10:12 contra `src/` real (agrupa pares `.h/.cpp`).
 
 ```
 src/
 ├── main.cpp                  — Setup + tareas Core0/Core1
-├── config.h                  — Configuración global
+├── config.h                  — Configuración global, FW_REVISION y HW_STATUS
+├── fw_info.h                 — Acceso a la versión (solo desde main.cpp, UIBoot.cpp y OtaManager.cpp; nunca desde config.h)
+├── secrets.h / .example      — Credenciales WiFi por defecto (secrets.h ignorado por git)
+├── ui/
+│   └── UiController.h/cpp    — Controlador central de UI: modo, overlays y energía (único escritor de g_hiloOpen/g_lightsOpen/g_sleeping)
 ├── midi/
-│   └── MIDIOut.h/cpp         — sendCC, sendNote, sendAllNotesOff
+│   ├── MIDIOut.h/cpp         — sendCC, sendNote, sendPitchBend, sendAllNotesOff + mutex del USB-MIDI
+│   ├── MIDIClock.h/cpp       — Clock entrante (metrónomo y BPM)
+│   └── JVPatches / TritonPatches / ... — Listas de sonidos por instrumento
 ├── kaoss/
 │   ├── KaossPad.h/cpp        — Lógica XY: mapeo CC, cache RAM del slot activo
-│   └── KaosParams.h/cpp      — 🆕 2026-07-14: catálogo de parámetros nombrados por synth
+│   └── KaosParams.h/cpp      — Catálogo de parámetros nombrados por synth
+├── hilo/
+│   ├── HiloEngine.h/cpp      — Motor del hilo (bend relativo, HOLD, LFO, CC de presión)
+│   └── HiloMemory.h/cpp      — Memoria activa y bend range del synth
 ├── nvs/
-│   └── KaosStore.h/cpp       — 🆕 2026-07-14: kaos_slot[synth][0-19] en NVS ("kaos")
+│   ├── KaosStore.h/cpp       — kaos_slot[synth][0-19] en NVS ("kaos")
+│   ├── HiloStore.h/cpp       — Memorias Hilo en NVS ("hilo")
+│   ├── FavStore.h/cpp        — Favoritos y último sonido por instrumento
+│   └── WifiStore.h/cpp       — Credenciales WiFi en NVS
 ├── display/
-│   ├── Display.h/cpp         — Init LCD + LVGL + rotación landscape
-│   ├── UIBoot.h/cpp          — Splash 3s (AITEC / ExPressif)
-│   ├── UIKaoss.h/cpp         — Pad XY + 4 botones + grilla 8×8 dots + scroll "ExPressive"
-│   └── UIKaosEdit.h/cpp      — 🆕 2026-07-14: editor de memoria (parámetros X/Y + canal)
-└── lcd/ touch/               — Drivers ST7701S + GT911 (no modificar)
+│   ├── Display.h/cpp         — Init LCD + LVGL + rotación landscape + tarea TouchFast
+│   ├── UiButtons.h/cpp       — Kit de botones (forma de Kaos: fondo oscuro + franja de 4 px)
+│   ├── UIBoot.h/cpp          — Splash 3 s (AITEC / ExPressif)
+│   ├── UIMode.h/cpp          — Ciclo de modos Hilo → Kaos → Lights
+│   ├── UIKaoss.h/cpp         — Pad XY + botones + grilla 8×8 dots + scroll "ExPressive"
+│   ├── UIKaosEdit.h/cpp      — Editor de memoria Kaos (parámetros X/Y + canal)
+│   ├── UIHilo.h/cpp          — Pantalla del hilo
+│   ├── UIHiloEdit.h/cpp      — Editor de memoria Hilo
+│   ├── UILights.h/cpp        — Pantalla Lights (WLED)
+│   ├── UIWifiCfg.h/cpp       — Configuración de WiFi
+│   ├── UIBank.h/cpp          — Banco: Sonidos / Performances / Favoritos
+│   ├── UIPresets / UIPresetPopup / UIBrightnessPopup — Selección y popups
+├── lights/
+│   └── WledClient.h/cpp      — Cliente HTTP de los WLED (tarea en Core0)
+├── neotrellis/
+│   └── NeoTrellis.h/cpp      — 2× seesaw 4×4: teclas, LEDs, reposo, intro
+├── ota/
+│   └── OtaManager.h/cpp      — OTA por WiFi (ElegantOTA)
+├── touch/ lcd/               — Drivers GT911 y ST7701S (no modificar)
+└── fonts/                    — DSEG7_44
 ```
 
 ---
 
 ## Roadmap
 
-- **v1.0** — Pad XY + MIDI CC + Note + 4 botones táctiles *(este firmware)*
-- **v2.0** — NeoTrellis: selección de escala/root/octava/modo por matriz 4×8
-- **v3.0** — Modo Note Grid (cuadrícula isomórfica en pantalla)
-- **v4.0** — Arpeggiador + tap tempo
+Hecho (hasta 2026-11-14): pad Kaos con 20 memorias por synth, NeoTrellis con presets, Banco por instrumento, reposo, WiFi y Lights (Fase 1 validada, Fase 2 parcial), OTA, modo Hilo (sin validar en hardware) e identidad USB propia.
+
+Ideas anteriores, **sin implementar y sin fecha** (no son compromisos): modo Note Grid (cuadrícula isomórfica), arpegiador y tap tempo (el botón TAP original se sustituyó por SYNTH/Info).
+Pendientes reales: `CHANGELOG.md` (cierre de jornada 2026-11-14) y `docs/HILO.md` §5.
 
 ---
 
@@ -438,7 +486,7 @@ src/
 ## WiFi y luces (2026-10-12 15:17)
 
 El ExPressif usa el **ESP32-C6** de la placa (ESP-Hosted por SDIO) como radio WiFi. Hoy lee el estado de
-los dos WLED de casa; el control de luces (Fase 2) está pendiente. Credenciales por pantalla
+los dos WLED de casa (Fase 1, validada en banco); la Fase 2 está **parcial y sin validar a fondo** (sliders de brillo y presets). El WiFi es bajo demanda: solo se conecta para operar las luces. Credenciales por pantalla
 (modo **Lights** → CONFIGURAR WIFI), guardadas en NVS; barrido de redes incluido.
 
 - Documentación técnica: [`docs/WIFI_EXPRESSIF.md`](../../docs/WIFI_EXPRESSIF.md)

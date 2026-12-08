@@ -1,11 +1,13 @@
-# DISPLAY P4 — ST7701S MIPI-DSI (ESP32-P4) ⚠️ LEGACY
+# DISPLAY P4 — ST7701S MIPI-DSI (ESP32-P4, ExPressif)
 
-> ⚠️ **[LEGACY — JC4880P433C]**
-> Este documento describe la placa **antigua** (ST7701S, 480×800 portrait, NeoTrellis).
-> La placa activa es **JC1060P470C** (JD9165, 1024×600, landscape nativo, sin NeoTrellis).
-> Código fuente legado: `MASTER_S3-P4/P4_JC4880P433C/` — Marcado como legacy (2026-06-11).
+> ℹ️ **[EXPRESSIF — JC4880P433C]** (2026-12-06 10:12)
+> Este documento describe la pantalla del **ExPressif** (ST7701S, 480×800 portrait), proyecto **activo** con el hardware terminado.
+> Ya no es la pantalla del master MCU: el master activo es **JC1060P470C** (JD9165, 1024×600, landscape nativo, sin NeoTrellis).
+> Código fuente: `MASTER_S3-P4/P4_JC4880P433C/` (antes marcado «legacy» el 2026-06-11, etiqueta retirada).
 
-Documentación del subsistema de display P4 **[LEGADO]**. Display 480×800 con LVGL v9 — placa GUITION JC4880P433C.
+> 📌 **¿Buscas el display del master MCU (JD9165, 1024×600, landscape nativo)?** Está en [DISPLAY_P4_MASTER.md](DISPLAY_P4_MASTER.md) (2026-12-06 10:37). Este documento (con su rotación por objeto y su geometría 480×800) **no aplica** a esa placa.
+
+Documentación del subsistema de display del ExPressif. Display 480×800 con LVGL v9 — placa GUITION JC4880P433C.
 
 **Responsable:** iMakie Development Team
 **Última actualización:** 2026-05-30 11:30
@@ -30,7 +32,7 @@ Documentación del subsistema de display P4 **[LEGADO]**. Display 480×800 con L
 
 ### 1.2 Pinout (Integrado en placa GUITION)
 
-- **MIPI-DSI:** Integrado en placa GUITION JC4880P443C — 2 data lanes
+- **MIPI-DSI:** Integrado en placa GUITION JC4880P433C — 2 data lanes
 - **Backlight:** GPIO 23 (LEDC canal 0, timer 1)
 - **Reset:** GPIO 5
 - **Touch GT911:** I2C_NUM_1 — SDA GPIO 7, SCL GPIO 8 (400 kHz)

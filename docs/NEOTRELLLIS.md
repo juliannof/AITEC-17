@@ -1,15 +1,15 @@
-# NEOTRELLLIS — Matriz 4×8 RGB (iMakie P4) ⚠️ LEGACY
+# NEOTRELLLIS — Matriz 4×8 RGB (ExPressif, P4 JC4880P433C)
 
-> ⚠️ **[LEGACY — JC4880P433C]**
-> NeoTrellis **no existe en la placa activa JC1060P470C**.
-> Este documento describe el hardware de la placa antigua. Código fuente: `MASTER_S3-P4/P4_JC4880P433C/`
-> Marcado como legacy (2026-06-11).
+> ℹ️ **[EXPRESSIF — JC4880P433C]** (2026-12-06 10:12)
+> NeoTrellis **no existe en el master MCU JC1060P470C**, pero **sí en el ExPressif**, proyecto activo con el hardware terminado.
+> Código fuente: `MASTER_S3-P4/P4_JC4880P433C/src/neotrellis/`. Etiqueta «legacy» (2026-06-11) retirada.
+> **Las secciones 1-6 son históricas** (escritas para el master P4 antiguo y pueden no reflejar el firmware actual). **La §7 es el comportamiento vigente del ExPressif.**
 
-Documentación del subsistema NeoTrellis P4 **[LEGADO]**. Matriz táctil RGB 4×8 — placa GUITION JC4880P433C.
+Documentación del subsistema NeoTrellis del ExPressif. Matriz táctil RGB 4×8 — placa GUITION JC4880P433C.
 
 **Responsable:** iMakie Development Team  
 **Última actualización:** 2026-05-16  
-**Estado:** ⚠️ LEGACY — Solo aplicable a P4_JC4880P433C
+**Estado:** Activo — solo aplicable a P4_JC4880P433C (ExPressif); §1-6 históricas, §7 vigente
 
 ---
 
@@ -261,12 +261,14 @@ Aplica al proyecto `MASTER_S3-P4/P4_JC4880P433C/` (ExPressif). Panel izquierdo (
 
 ### 7.4 Botón de función L1 y modos ExPressif / Lights (2026-10-12 13:22)
 
-- **L1 ya no es PANIC.** Es el **botón de función**: alterna entre los dos modos, **ExPressif ↔ Lights**. PANIC (reset de ejes a 64/64) se ha retirado de NeoTrellis y de la pantalla.
+> **Actualizado 2026-12-06 10:12:** desde 2026-11-14 11:15 hay **tres modos** (ciclo **Hilo → Kaos → Lights**, arranque en Hilo) y en Hilo las teclas de preset seleccionan memorias Hilo (`docs/HILO.md`). El texto de abajo conserva la redacción de 2026-10-12, cuando solo existían «ExPressif» (hoy Kaos) y Lights.
+
+- **L1 ya no es PANIC.** Es el **botón de función**: alterna entre los modos (entonces, **ExPressif ↔ Lights**). PANIC (reset de ejes a 64/64) se ha retirado de NeoTrellis y de la pantalla.
 - **ExPressif** es la interfaz de siempre (Kaos + Banco). **El Banco no es un modo**: sigue siendo una superposición dentro de ExPressif, con L4 pulsación larga como hasta ahora.
 - **Botón táctil:** el antiguo PANIC/"ALL OFF" ahora es **MODO** (sub-label "LIGHTS >") y hace lo mismo que L1. Solo es visible en ExPressif.
 - **LED de L1** = color del modo: ExPressif azul `COL_UIMODE_EXPRESSIF`, Lights amarillo `COL_UIMODE_LIGHTS`.
 - **Desde el Banco:** en Banco L1 es un slot de contenido. Para ir a Lights se cierra primero el Banco (L4 largo) y luego L1.
-- **Pantalla LIGHTS: de relleno** ("LIGHTS / proximamente"). Valida la lógica de modos; tocar la pantalla vuelve a ExPressif. El contenido real (WLED por WiFi) está en `docs/EXPRESSIF_WLED.md`.
+- **Pantalla LIGHTS: de relleno** ("LIGHTS / proximamente") — **obsoleto**: hoy ya tiene el control de WLED (Fase 1 validada, Fase 2 parcial). Valida la lógica de modos; tocar la pantalla vuelve a ExPressif. El contenido real (WLED por WiFi) está en `docs/EXPRESSIF_WLED.md`.
 - **En Lights** solo responden L0 (reposo), L1 (modo) y L2/L6 (brillo); el resto de teclas están inactivas y L4 largo no abre el Banco.
 - **Código:** `display/UIMode.{h,cpp}` (`uiModeNext()`, `uiModeBankToggle()`; el modo se deriva del estado real de la pantalla Lights), `display/UILights.{h,cpp}` (relleno). Flags: `g_trellis_modeNext` (antes `g_trellis_panic`), `g_lightsOpen`. Colores y `UiMode` en `config.h`.
 

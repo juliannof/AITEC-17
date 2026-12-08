@@ -1,6 +1,6 @@
 # EXPRESSIF_WLED — Control de iluminación WLED desde el ExPressif
 
-> **ESTADO (2026-10-12 15:14): FASE 1 VALIDADA EN BANCO (log del usuario). FASE 2 PENDIENTE.**
+> **ESTADO (2026-12-06 10:12): FASE 1 VALIDADA EN BANCO (log del usuario, 2026-10-12 15:14). FASE 2 PARCIAL (brillo y presets, sin validar a fondo); color/efecto pendientes.**
 > **WiFi bajo demanda (2026-10-12 16:14): solo se conecta para operar las luces; ver `WIFI_EXPRESSIF.md` §3b.**
 > **Presets (2026-10-12 16:05, sin validar en banco): botón PRESETS ▼ bajo cada fader con lista desplegable (ver `WIFI_EXPRESSIF.md` §7c).**
 > **Fase 2 iniciada (2026-10-12 15:27, sin validar en banco): sliders de brillo de Lamparita (191) y Led Ordenador (195)**; ver `WIFI_EXPRESSIF.md` §7b.
@@ -79,15 +79,15 @@ Controlar desde el ExPressif la iluminación WLED de casa: encender/apagar, bril
 
 (Opciones evaluadas originalmente:)
 
-- ~~Recomendado:~~ `src/secrets.h` (ignorado por git) + `src/secrets.h.example` en el repo sin valores reales. Añadir `src/secrets.h` al `.gitignore` de `P4_JC4880P433C`.
+- ~~Recomendado:~~ `src/secrets.h` (ignorado por git) + `src/secrets.h.example` en el repo sin valores reales. **Hecho:** `secrets.h` ya figura en el `.gitignore` (verificado 2026-12-06 10:12).
 - Alternativa (más trabajo): teclado táctil + NVS.
 - ⚠️ **No copiar** la contraseña de `C3_PowerRelay/src/config.h`: está **en claro dentro del repo**. Si el repo es público, rotarla.
 
 ## 6. Hardware: WiFi del P4 (ESP32-C6 por SDIO / esp-hosted)
 
 - El P4 **no tiene radio**; usa el **ESP32-C6 de la placa** (confirmado por el usuario).
-- Hoy el proyecto **no tiene nada de WiFi** (sin `WiFi.h`, sin esp-hosted).
-- Pines SDIO **probables** (por analogía con Guition ESP32-P4-M3-Dev y Waveshare P4-WiFi6; **sin confirmar para la JC4880P433C**):
+- ~~Hoy el proyecto no tiene nada de WiFi~~ **Obsoleto:** desde 2026-10-12 el WiFi funciona y está validado en banco (ver `WIFI_EXPRESSIF.md`).
+- Pines SDIO (**validados en banco el 2026-10-12**: el C6 responde con estos valores; el análisis original era por analogía con Guition ESP32-P4-M3-Dev y Waveshare P4-WiFi6):
 
 | Señal | GPIO |
 |---|---|
@@ -103,7 +103,7 @@ Controlar desde el ExPressif la iluminación WLED de casa: encender/apagar, bril
 
 ## 7. Plan por fases
 
-### Fase 1 — Prueba mínima de WiFi (2026-10-12 13:36: IMPLEMENTADA, sin validar en banco)
+### Fase 1 — Prueba mínima de WiFi (2026-10-12 13:36 implementada; **validada en banco 2026-10-12 15:14**)
 
 **Implementado:** `src/lights/WledClient.{h,cpp}` (tarea Core0, prioridad 1, arranca tras `WLED_START_DELAY_MS`=5 s; conecta, y cada `WLED_POLL_MS`=30 s hace `GET /json/state` a 191 y 195 una a una; parsea `on`/`bri`/`ps` con `strstr`, sin ArduinoJson), constantes `WLED_*` en `config.h`, `wledInit()` en `setup()`, `src/secrets.h.example` + `src/secrets.h` (ignorado por git, con placeholders: **rellénalo con tu SSID/clave**; mientras valga `TU_SSID` el módulo lo detecta y no conecta).
 
@@ -128,9 +128,9 @@ Controlar desde el ExPressif la iluminación WLED de casa: encender/apagar, bril
 Si falla: el log debe distinguir C6 sin respuesta / WiFi sin asociar / WLED inalcanzable.
 
 **Criterios de aceptación Fase 1**
-- [ ] El C6 responde y el P4 asocia a la red (`[WLED] WiFi conectado, IP=...`).
-- [ ] Se lee el estado de los dos WLED.
-- [ ] **USB-MIDI y UI siguen igual** (comprobar con MIDI Monitor y la pantalla).
+- [x] El C6 responde y el P4 asocia a la red (`[WLED] WiFi conectado, IP=...`). *(validado 2026-10-12)*
+- [x] Se lee el estado de los dos WLED. *(validado 2026-10-12)*
+- [ ] **USB-MIDI y UI siguen igual** (comprobar con MIDI Monitor y la pantalla). *(no consta validación explícita en la documentación)*
 - [ ] Heap libre y PSRAM sin degradación apreciable (log de `ESP.getFreeHeap()` antes/después).
 - [ ] La matrix azul, el reposo y los popups no cambian.
 
@@ -161,7 +161,7 @@ Si falla: el log debe distinguir C6 sin respuesta / WiFi sin asociar / WLED inal
 
 1. ¿`secrets.h` (recomendado) o NVS desde pantalla?
 2. ¿IP fija en `config.h` o mDNS?
-3. ~~¿Cómo se abre la pantalla LUCES?~~ **Resuelto (2026-10-12 13:22):** es el modo **Lights** del botón de función L1 (modos **ExPressif ↔ Lights**). La pantalla `UILights` ya existe como **relleno**; la Fase 2 sustituye su contenido.
+3. ~~¿Cómo se abre la pantalla LUCES?~~ **Resuelto (2026-10-12 13:22):** es el modo **Lights** del botón de función L1 (desde 2026-11-14 11:15 el ciclo es **Hilo → Kaos → Lights**). La pantalla `UILights` ya existe como **relleno**; la Fase 2 sustituye su contenido.
 4. ~~¿Empezamos por la Fase 1?~~ **Hecho (2026-10-12 13:36)** con los valores recomendados: `secrets.h` ignorado por git e IP fija en `config.h`. Pendiente validar en banco.
 
 

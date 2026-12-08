@@ -94,40 +94,40 @@ Ambas fuentes coinciden en USER, PR-A y PR-B donde se solapan — alta confianza
 
 | # | Nombre | # | Nombre | # | Nombre | # | Nombre |
 |---|---|---|---|---|---|---|---|
-| 001 | Dist Gtr 1 | 033 | Multi Bass | 065 | Analog Seq | 097 | Pan Pipes |
-| 002 | Dist Gtr 2 | 034 | Moist Bass | 066 | Impact Vox | 098 | Airplaaane |
-| 003 | R&R Chunk | 035 | BritelowBass | 067 | TeknoSoloVox | 099 | Taj Mahal |
-| 004 | Phripphuzz | 036 | Untamed Bass | 068 | X-Mod Man | 100 | Raya Shaku |
-| 005 | Grungeroni | 037 | Rubber Bass | 069 | Paz <==> Zap | 101 | Oboe mf |
-| 006 | Black Widow | 038 | Stereoww Bs | 070 | 4 Hits 4 You | 102 | Oboe Express |
-| 007 | Velo-Wah Gtr | 039 | Wonder Bass | 071 | Impact | 103 | Clarinet mp |
-| 008 | Mod-Wah Gtr | 040 | Deep Bass | 072 | Phase Hit | 104 | ClariExpress |
-| 009 | Pick Bass | 041 | Super JX Bs | 073 | Tekno Hit 1 | 105 | Mitzva Split |
-| 010 | Hip Bass | 042 | W<RED>-Bass | 074 | Tekno Hit 2 | 106 | ChamberWinds |
-| 011 | Perc.Bass | 043 | HI-Ring Bass | 075 | Tekno Hit 3 | 107 | ChamberWoods |
-| 012 | Homey Bass | 044 | Euro Bass | 076 | Reverse Hit | 108 | Film Orch |
-| 013 | Finger Bass | 045 | SinusoidRave | 077 | SquareLead 1 | 109 | Sop.Sax mf |
-| 014 | Nylon Bass | 046 | Alternative | 078 | SquareLead 2 | 110 | Alto Sax |
-| 015 | Ac.Upright | 047 | Acid Line | 079 | You and Luck | 111 | AltoLead Sax |
-| 016 | Wet Fretls | 048 | Auto TB-303 | 080 | Belly Lead | 112 | Tenor Sax |
-| 017 | Fretls Dry | 049 | Hihat Tekno | 081 | WhistlinAtom | 113 | Baritone Sax |
-| 018 | Slap Bass 1 | 050 | Velo Tekno 1 | 082 | Edye Boost | 114 | Take A Tenor |
-| 019 | Slap Bass 2 | 051 | Raggatronic | 083 | MG Solo | 115 | Sax Section |
-| 020 | Slap Bass 3 | 052 | Blade Racer | 084 | FXM Saw Lead | 116 | Bigband Sax |
-| 021 | Slap Bass 4 | 053 | S&H Pad | 085 | Sawteeth | 117 | Harmonica |
-| 022 | 4 Pole Bass | 054 | Syncrosonix | 086 | Smoothe | 118 | Harmo Blues |
-| 023 | Tick Bass | 055 | Fooled Again | 087 | MG Lead | 119 | BluesHarp |
-| 024 | House Bass | 056 | Alive | 088 | MG Interval | 120 | Hillbillys |
-| 025 | Mondo Bass | 057 | Velo Tekno 2 | 089 | Pulse Lead 1 | 121 | French Bags |
-| 026 | Clk AnalogBs | 058 | Rezoid | 090 | Pulse Lead 2 | 122 | Majestic Tpt |
-| 027 | Bass In Face | 059 | Raverborg | 091 | Little Devil | 123 | Voluntare |
-| 028 | 101 Bass | 060 | Blow Hit | 092 | Loud SynLead | 124 | 2Trumpets |
-| 029 | Noiz Bass | 061 | Hammer Bell | 093 | Analog Lead | 125 | Tpt Sect |
-| 030 | Super Jup Bs | 062 | Seq Mallet | 094 | 5th Lead | 126 | Mute TP mod |
-| 031 | Occitan Bass | 063 | Intentions | 095 | Flute | | |
-| 032 | Hugo Bass | 064 | Pick It | 096 | Piccolo | | |
+| 001 | Dist Gtr 1 | 033 | Multi Bass | 065 | Analog Seq | 097 | VOX Flute |
+| 002 | Dist Gtr 2 | 034 | Moist Bass | 066 | Impact Vox | 098 | Air Lead |
+| 003 | R&R Chunk | 035 | BritelowBass | 067 | TeknoSoloVox | 099 | Pan Pipes |
+| 004 | Phripphuzz | 036 | Untamed Bass | 068 | X-Mod Man | 100 | Airplaaane |
+| 005 | Grungeroni | 037 | Rubber Bass | 069 | Paz <==> Zap | 101 | Taj Mahal |
+| 006 | Black Widow | 038 | Stereoww Bs | 070 | 4 Hits 4 You | 102 | Raya Shaku |
+| 007 | Velo-Wah Gtr | 039 | Wonder Bass | 071 | Impact | 103 | Oboe mf |
+| 008 | Mod-Wah Gtr | 040 | Deep Bass | 072 | Phase Hit | 104 | Oboe Express |
+| 009 | Pick Bass | 041 | Super JX Bs | 073 | Tekno Hit 1 | 105 | Clarinet mp |
+| 010 | Hip Bass | 042 | W<RED>-Bass | 074 | Tekno Hit 2 | 106 | ClariExpress |
+| 011 | Perc.Bass | 043 | HI-Ring Bass | 075 | Tekno Hit 3 | 107 | Mitzva Split |
+| 012 | Homey Bass | 044 | Euro Bass | 076 | Reverse Hit | 108 | ChamberWinds |
+| 013 | Finger Bass | 045 | SinusoidRave | 077 | SquareLead 1 | 109 | ChamberWoods |
+| 014 | Nylon Bass | 046 | Alternative | 078 | SquareLead 2 | 110 | Film Orch |
+| 015 | Ac.Upright | 047 | Acid Line | 079 | You and Luck | 111 | Sop.Sax mf |
+| 016 | Wet Fretls | 048 | Auto TB-303 | 080 | Belly Lead | 112 | Alto Sax |
+| 017 | Fretls Dry | 049 | Hihat Tekno | 081 | WhistlinAtom | 113 | AltoLead Sax |
+| 018 | Slap Bass 1 | 050 | Velo Tekno 1 | 082 | Edye Boost | 114 | Tenor Sax |
+| 019 | Slap Bass 2 | 051 | Raggatronic | 083 | MG Solo | 115 | Baritone Sax |
+| 020 | Slap Bass 3 | 052 | Blade Racer | 084 | FXM Saw Lead | 116 | Take A Tenor |
+| 021 | Slap Bass 4 | 053 | S&H Pad | 085 | Sawteeth | 117 | Sax Section |
+| 022 | 4 Pole Bass | 054 | Syncrosonix | 086 | Smoothe | 118 | Bigband Sax |
+| 023 | Tick Bass | 055 | Fooled Again | 087 | MG Lead | 119 | Harmonica |
+| 024 | House Bass | 056 | Alive | 088 | MG Interval | 120 | Harmo Blues |
+| 025 | Mondo Bass | 057 | Velo Tekno 2 | 089 | Pulse Lead 1 | 121 | BluesHarp |
+| 026 | Clk AnalogBs | 058 | Rezoid | 090 | Pulse Lead 2 | 122 | Hillbillys |
+| 027 | Bass In Face | 059 | Raverborg | 091 | Little Devil | 123 | French Bags |
+| 028 | 101 Bass | 060 | Blow Hit | 092 | Loud SynLead | 124 | Majestic Tpt |
+| 029 | Noiz Bass | 061 | Hammer Bell | 093 | Analog Lead | 125 | Voluntare |
+| 030 | Super Jup Bs | 062 | Seq Mallet | 094 | 5th Lead | 126 | 2Trumpets |
+| 031 | Occitan Bass | 063 | Intentions | 095 | Flute | 127 | Tpt Sect |
+| 032 | Hugo Bass | 064 | Pick It | 096 | Piccolo | 128 | Mute TP mod |
 
-> PR-B 095-128 verificado visualmente contra la imagen del manual (p.177): coincide exacto.
+> PR-B 001-128 contrastado el 2026-12-06 16:16 contra el manual (`JV-2080_OM.pdf` p.177, imagen) y `JV2080pat.pdf` (Faxback #10454, texto): coincide exacto. **Corrección:** la versión anterior de esta tabla omitía 097 VOX Flute y 098 Air Lead (tenía 126 entradas) y desplazaba 2 posiciones los patches 097-128, a pesar de afirmar que coincidía; el firmware (`JVPatches.cpp`) heredaba el error.
 
 ---
 

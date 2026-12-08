@@ -58,7 +58,7 @@ Each slave owns one channel strip: motorized fader (position + touch), illuminat
 | **S2 (slave)** | Firmware más maduro del proyecto — calibración automática, control de motor con protección de stall, touch capacitivo, AutoMode (READ/WRITE/TRIM/TOUCH/LATCH), OTA. |
 | **S3 (extender)** | Operativo en banco — RS485 bus B, handshake MIDI con Logic, calibración en cascada, transport, NeoTrellis. Es la pieza más probada del sistema junto al S2. |
 | **P4 (master, JC1060P470C)** | En desarrollo activo — UI landscape (LVGL) funcionando; RS485 bus A, touch GT911 y calibración de sus 9 slaves aún sin completar. |
-| **P4 (JC4880P433C)** | Proyecto legado / independiente (NeoTrellis + pantalla propia) — no se toca desde la migración a JC1060P470C. |
+| **ExPressif (P4 JC4880P433C)** | Proyecto independiente y activo, hardware terminado: controlador MIDI de performance (Hilo, Kaos, Lights, Banco) con NeoTrellis y pantalla 480×800. No forma parte del bus RS485. Ver `MASTER_S3-P4/P4_JC4880P433C/README.md`. |
 
 RP2040 fue descartado permanentemente como plataforma slave — S2 es la definitiva.
 

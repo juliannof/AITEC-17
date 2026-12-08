@@ -41,7 +41,7 @@
 #define LCD_RST_PIN    27
 #define LCD_BL_PIN     23
 #define SPLASH_BRIGHTNESS_PERCENT  20   // Brillo reducido durante splash/offline (2026-08-19)
-#define SPLASH_SCREEN_OFF_MS  120000    // Apaga backlight tras 2 min inactivo en splash (2026-08-19)
+// La pantalla de reposo NO se apaga: queda fija a SPLASH_BRIGHTNESS_PERCENT (2026-11-29 12:14)
 
 // ── Touch GT911 (I2C) — como la placa pequeña: RST/INT en NC (2026-06-09) ──
 #define TOUCH_INT_PIN  -1
@@ -54,6 +54,9 @@
 
 // ── Elevador de pantalla (motor N20 + DRV8833, EN/nSLEEP fijo a 5V por HW,
 // sin GPIO de control; sin encoder/ADC — no hay lazo cerrado) (2026-09-12) ──
+// Hardware aún sin montar: con 0 no hay homing, automatismo ni PWM, y los pines
+// IN1/IN2 quedan en LOW. Poner a 1 cuando esté montado (2026-11-29 12:44)
+#define ELEVATOR_HW_PRESENT 0
 #define MOTOR_IN1          46
 #define MOTOR_IN2          47
 // ⚠️ PLACEHOLDER SIN CONFIRMAR contra el esquemático — mismo estado que los

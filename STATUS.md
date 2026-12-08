@@ -316,7 +316,7 @@
 
 #### Detalles técnicos
 - **Placa activa JC1060P470C:** JD9165 MIPI-DSI 1024×600 landscape nativo (LVGL v9)
-- ~~ST7701S MIPI-DSI 2-lane, 480×800 portrait~~ ← legacy JC4880P433C, ver `MASTER_S3-P4/P4_JC4880P433C/`
+- ST7701S MIPI-DSI 2-lane, 480×800 portrait: es la pantalla del **ExPressif** (`MASTER_S3-P4/P4_JC4880P433C/`, proyecto activo e independiente), no del master MCU (2026-12-06 10:12)
 - Landscape nativo — no requiere rotación software
 
 ---
@@ -337,14 +337,13 @@
 
 ---
 
-### **NEOTRELLS** ⚠️ LEGACY
-**Estado:** ⚠️ No existe en placa activa JC1060P470C
+### **NEOTRELLIS** (solo ExPressif)
+**Estado:** no existe en el master MCU JC1060P470C; **sí en el ExPressif (JC4880P433C), proyecto activo con el hardware terminado**
 
 #### Notas
-- NeoTrellis existía únicamente en la placa antigua JC4880P433C (legacy)
-- La placa activa JC1060P470C **no** tiene NeoTrellis — hardware eliminado en migración
-- Código legacy: `MASTER_S3-P4/P4_JC4880P433C/`
-- Documentación: `docs/NEOTRELLLIS.md` (marcado LEGACY)
+- El master MCU JC1060P470C **no** tiene NeoTrellis
+- Código activo: `MASTER_S3-P4/P4_JC4880P433C/src/neotrellis/`
+- Documentación: `docs/NEOTRELLLIS.md` (§1-6 heredadas del master antiguo; §7 es el ExPressif actual) (2026-12-06 10:12)
 
 ---
 

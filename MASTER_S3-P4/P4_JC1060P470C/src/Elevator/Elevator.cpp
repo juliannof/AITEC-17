@@ -92,6 +92,12 @@ void elevatorInit() {
     digitalWrite(MOTOR_IN2, LOW);
     pinMode(LIMIT_SWITCH_PIN, INPUT_PULLUP);
 
+    if (!ELEVATOR_HW_PRESENT) {   // sin homing (2026-11-29 12:44)
+        _phase = Phase::IDLE_UNCALIBRATED;
+        log_i("[ELEVATOR] Sin hardware — deshabilitado");
+        return;
+    }
+
     Preferences prefs;
     prefs.begin("uimenu", true);
     _elevatorPwm        = prefs.getUChar("elevatorPwm", ELEVATOR_TEST_PWM_START);
@@ -115,6 +121,8 @@ void elevatorInit() {
 }
 
 void elevatorTick() {
+    if (!ELEVATOR_HW_PRESENT) return;   // (2026-11-29 12:44)
+
     uint32_t now = millis();
     uint32_t dt  = now - _lastTickMs;
     _lastTickMs  = now;

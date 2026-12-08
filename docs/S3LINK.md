@@ -2,6 +2,8 @@
 
 **Estado:** implementado y validado en banco (2026-08-16).
 
+> **Actualizado 2026-12-06 10:37:** el protocolo tiene un **cuarto tipo de trama**, `S3LINK_TYPE_GOOFFLINE = 0x04` (P4 → S3, añadido el 2026-08-23): el P4 avisa al S3 de que Logic se ha desconectado. La §3 de abajo sigue mostrando solo CHANNEL/PING/PONG; el valor y su comentario están en `s3_link_protocol.h`. Validada en banco con las 8 unidades del bus del S3; **el lado del P4 (bus A) no está confirmado**.
+
 ---
 
 ## 1. Propósito

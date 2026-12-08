@@ -25,7 +25,7 @@
 //     • pre-commit     →  sube en cada commit con cambios en el ExPressif
 //     • un OTA por ElegantOTA NO lo sube (no pasa por pio upload)
 // ⚠️ ============================================================ ⚠️
-#define FW_REVISION 1
+#define FW_REVISION 2
 
 // ── Display — LVGL portrait ───────────────────────────────────────────
 #define P4_W          480
